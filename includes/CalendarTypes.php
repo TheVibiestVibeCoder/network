@@ -6,7 +6,7 @@
  * UID: a phone changing the appointment cannot lose it, and all copies of a
  * shared meeting share it. External appointments take travel time: they
  * show a buffer before and after in the grid, and "Find a free slot" keeps
- * it clear (working hours "external_buffer").
+ * it clear (CalendarBuffers, working hours "external_buffer").
  */
 
 // ---------------------------------------------------------------------------
@@ -76,21 +76,16 @@ final class CalendarTypes
         }
         return $type;
     }
-
-    /** Minutes kept clear before and after an appointment of this type. */
-    public static function buffer(?string $type, array $workingHours): int
-    {
-        return $type === 'external' ? (int) ($workingHours['external_buffer'] ?? 0) : 0;
-    }
 }
 
 /**
  * An appointment's own buffer before and after it, in minutes.
  *
  * Kept in the CRM only (calendar_event_buffers), keyed by UID like its type.
- * A side without a value of its own takes the working hours': "buffer",
- * around external appointments the longer of it and "external_buffer". A
- * value set here stays as it is when the working hours change.
+ * A side without a value of its own takes the standard: the working hours'
+ * "external_buffer" (travel) around an external appointment, none around
+ * any other (Livio, 09.12.2026). A value set here stays as it is when the
+ * working hours change.
  */
 final class CalendarBuffers
 {
@@ -154,17 +149,15 @@ final class CalendarBuffers
         return (int) $minutes;
     }
 
-    /** The working hours' buffer for an appointment of this type, in minutes. */
+    /** The standard buffer for an appointment of this type, in minutes: travel around an external one, else none. */
     public static function standard(?string $type, array $workingHours): int
     {
-        $buffer = max(0, (int) ($workingHours['buffer'] ?? 0));
-        return $type === 'external' ? max($buffer, (int) ($workingHours['external_buffer'] ?? 0)) : $buffer;
+        return $type === 'external' ? max(0, (int) ($workingHours['external_buffer'] ?? 0)) : 0;
     }
 
     /**
      * Minutes before and after, and whether the grid shows them: an own
-     * buffer always, the working hours' only around external appointments
-     * (travel) - the plain buffer around every appointment would only crowd it.
+     * buffer, or the travel around an external appointment.
      *
      * @return array{before: int, after: int, own: bool, shown: bool}
      */

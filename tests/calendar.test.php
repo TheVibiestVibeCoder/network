@@ -445,14 +445,25 @@ check('time marked as free in the calendar app stays free', (bool) array_filter(
 $weekend = CalendarAvailability::freeSlots([LIVIO], 60, '2026-12-19', '2026-12-21', $hours, $before);
 check('no slots outside working days', $weekend === [], $weekend);
 
-// The same two people with 30 minutes kept clear around every appointment.
+// The working hours' plain buffer no longer counts (09.12.2026): an
+// appointment that is not external keeps nothing clear around it.
 $buffered = array_map(static function (array $s): string {
     return $s['start'] . '/' . $s['end'];
 }, CalendarAvailability::freeSlots([LIVIO, MARKUS], 60, '2026-12-16', '2026-12-17', $hours + ['buffer' => 30], $before));
-check('a buffer keeps time clear before and after appointments', $buffered === [
-    '2026-12-16T07:00:00Z/2026-12-16T08:00:00Z',
-    '2026-12-16T11:30:00Z/2026-12-16T12:30:00Z',
+check('without an own buffer, an appointment that is not external keeps nothing clear', $buffered === [
+    '2026-12-16T07:00:00Z/2026-12-16T08:30:00Z',
+    '2026-12-16T11:00:00Z/2026-12-16T13:00:00Z',
 ], $buffered);
+
+// An external one keeps the travel time clear.
+CalendarTypes::set('shared-1', 'external', null);
+$travel = array_map(static function (array $s): string {
+    return $s['start'] . '/' . $s['end'];
+}, CalendarAvailability::freeSlots([LIVIO, MARKUS], 60, '2026-12-16', '2026-12-17', $hours + ['external_buffer' => 60], $before));
+check('an external appointment keeps the travel time clear', $travel === [
+    '2026-12-16T07:00:00Z/2026-12-16T08:30:00Z',
+    '2026-12-16T12:00:00Z/2026-12-16T13:00:00Z',
+], $travel);
 
 // An appointment's own buffer wins over the working hours' on its side.
 CalendarBuffers::set('shared-1', 0, 60, null);
@@ -466,10 +477,10 @@ check('an own buffer after an appointment keeps that time clear', $own === [
 CalendarBuffers::set('shared-1', 0, 0, null);
 $none = array_map(static function (array $s): string {
     return $s['start'] . '/' . $s['end'];
-}, CalendarAvailability::freeSlots([LIVIO, MARKUS], 60, '2026-12-16', '2026-12-17', $hours + ['buffer' => 30], $before));
-check('an own buffer of nothing beats the working hours\' 30 minutes', $none === [
-    '2026-12-16T07:00:00Z/2026-12-16T08:00:00Z',
-    '2026-12-16T11:00:00Z/2026-12-16T12:30:00Z',
+}, CalendarAvailability::freeSlots([LIVIO, MARKUS], 60, '2026-12-16', '2026-12-17', $hours + ['external_buffer' => 60], $before));
+check('an own buffer of nothing beats the travel time of an external appointment', $none === [
+    '2026-12-16T07:00:00Z/2026-12-16T08:30:00Z',
+    '2026-12-16T11:00:00Z/2026-12-16T13:00:00Z',
 ], $none);
 
 CalendarBuffers::set('shared-1', 15, 60, null);
@@ -490,7 +501,10 @@ check('changing the working hours leaves an own buffer as it was', $item && $ite
 CalendarSettings::setWorkingHours($keptHours);
 CalendarBuffers::remove('shared-1');
 $item = $sharedItem();
-check('without an own buffer the grid draws none around an appointment that is not external', $item && $item['buffer_before'] === 0 && $item['buffer_own'] === false, $item);
+check('without an own buffer an external appointment shows the travel time', $item && $item['buffer_before'] === CalendarSettings::workingHours()['external_buffer'] && $item['buffer_own'] === false, $item);
+CalendarTypes::set('shared-1', null, null);
+$item = $sharedItem();
+check('... and one that is not external none', $item && $item['buffer_before'] === 0 && $item['buffer_after'] === 0, $item);
 try {
     CalendarBuffers::valid(7);
     check('a buffer is one of the offered lengths', false);

@@ -304,10 +304,11 @@ final class CalendarSettings
 }
 
 /**
- * Common free time of several people, inside working hours, keeping the
- * buffer (working hours "buffer", in minutes) clear before and after every
- * appointment - around external ones the longer of it and "external_buffer"
- * (travel); an appointment's own buffer (CalendarBuffers) where it has one.
+ * Common free time of several people, inside working hours, keeping each
+ * appointment's buffer clear before and after it: its own (CalendarBuffers)
+ * where it has one, else the travel time ("external_buffer") around an
+ * external one and nothing around the rest. The working hours' plain
+ * "buffer" is no longer used (09.12.2026).
  *
  * Reads every calendar of each person, hidden ones included, but hands back
  * only the gaps - never what fills the rest.
@@ -363,7 +364,7 @@ final class CalendarAvailability
         foreach (CalendarView::busy($emails, $fromDate, $toDate) as $intervals) {
             foreach ($intervals as $interval) {
                 [$start, $end, $type] = $interval;
-                // An appointment's own buffer wins on its side; else the working hours'.
+                // An appointment's own buffer wins on its side; else the standard for its type.
                 $standard = CalendarBuffers::standard($type, $workingHours);
                 $before = ($interval[3] ?? null) ?? $standard;
                 $after = ($interval[4] ?? null) ?? $standard;

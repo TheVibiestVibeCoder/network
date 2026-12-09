@@ -147,11 +147,10 @@
     /** As CalendarBuffers::CHOICES: what an appointment's own buffer can be. */
     const OWN_BUFFERS = [0, 5, 10, 15, 20, 30, 45, 60, 90, 120];
 
-    /** The working hours' buffer for an appointment of this type (CalendarBuffers::standard). */
+    /** The standard buffer for an appointment of this type (CalendarBuffers::standard): travel around an external one, else none. */
     function standardBuffer(type) {
         const wh = (state.data && state.data.working_hours) || {};
-        const buffer = Math.max(0, Number(wh.buffer) || 0);
-        return type === 'external' ? Math.max(buffer, Number(wh.external_buffer) || 0) : buffer;
+        return type === 'external' ? Math.max(0, Number(wh.external_buffer) || 0) : 0;
     }
 
     const bufferWord = minutes => (minutes ? durationLabel(minutes) : 'None');
@@ -2061,8 +2060,7 @@
     // =========================================================================
 
     const DAY_NAMES = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
-    /** As CalendarSettings::BUFFERS and EXTERNAL_BUFFERS. */
-    const BUFFERS = [0, 10, 15, 30, 45, 60];
+    /** As CalendarSettings::EXTERNAL_BUFFERS. */
     const EXTERNAL_BUFFERS = [0, 15, 30, 45, 60, 90, 120];
 
     function freeRange() {
@@ -2132,11 +2130,10 @@
             </div>`;
     }
 
-    /** Working hours and buffer in one line; admins can change them right there. */
+    /** Working hours and the travel time in one line; admins can change them right there. */
     function freeHint() {
         const wh = state.data.working_hours;
-        const buffer = (wh.buffer ? `${esc(durationLabel(wh.buffer))} buffer before &amp; after appointments` : 'no buffer')
-            + (wh.external_buffer > wh.buffer ? `, ${esc(durationLabel(wh.external_buffer))} around external ones` : '');
+        const buffer = wh.external_buffer ? `${esc(durationLabel(wh.external_buffer))} travel around external appointments` : 'no travel time';
         const change = state.data.me && state.data.me.is_admin
             ? ' <button type="button" class="tcal-free-change" data-tcal="change-hours">Change</button>' : '';
         return `<p class="tcal-free-hint">Working hours: ${esc(wh.start)}–${esc(wh.end)}; ${buffer}.${change}</p>`;
@@ -2510,7 +2507,6 @@
                         <input type="time" class="form-input tcal-set-select" data-tcal-hours="end" value="${esc(wh.end)}" step="900" aria-label="To">
                     </div>
                     <div class="tcal-set-times">
-                        <label class="tcal-set-buffer"><span>Buffer</span>${select('data-tcal-hours="buffer"', BUFFERS.map(m => [String(m), m ? durationLabel(m) : 'None']), String(wh.buffer), 'Buffer before and after appointments')}</label>
                         <label class="tcal-set-buffer"><span>External</span>${select('data-tcal-hours="external_buffer"', EXTERNAL_BUFFERS.map(m => [String(m), m ? durationLabel(m) : 'None']), String(wh.external_buffer), 'Travel time before and after external appointments')}</label>
                     </div>
                 </section>`;
@@ -2568,7 +2564,9 @@
         const days = Array.from(els.settings.querySelectorAll('[data-tcal-hours-day]')).filter(box => box.checked).map(box => Number(box.dataset.tcalHoursDay));
         const start = els.settings.querySelector('[data-tcal-hours="start"]').value;
         const end = els.settings.querySelector('[data-tcal-hours="end"]').value;
-        const buffer = Number(els.settings.querySelector('[data-tcal-hours="buffer"]').value);
+        // The plain buffer is no longer set here (an appointment's own one is); kept as stored.
+        const stored = state.settings && state.settings.working_hours;
+        const buffer = stored && Number.isFinite(Number(stored.buffer)) ? Number(stored.buffer) : 0;
         const external = Number(els.settings.querySelector('[data-tcal-hours="external_buffer"]').value);
         try {
             await api({ action: 'working_hours' }, { method: 'PATCH', body: JSON.stringify({ days, start, end, buffer, external_buffer: external }) });
