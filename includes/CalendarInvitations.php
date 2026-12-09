@@ -747,8 +747,9 @@ final class CalendarInvitations
     }
 
     /**
-     * The whole message: text, HTML and the calendar part as alternatives,
-     * the same calendar as an attachment (spec, section 4).
+     * The whole message: text, the calendar part and the HTML as
+     * alternatives (in that order), the same calendar as an attachment
+     * (spec, section 4).
      */
     private static function mail(array $organizer, array $recipient, string $subject, string $text, string $html, string $calendar, string $method, ?string $logo = null): string
     {
@@ -790,10 +791,13 @@ final class CalendarInvitations
             . 'Content-Type: multipart/alternative; boundary="' . $alt . '"' . "\r\n\r\n"
             . '--' . $alt . "\r\n"
             . "Content-Type: text/plain; charset=UTF-8\r\nContent-Transfer-Encoding: base64\r\n\r\n" . $b64($text)
-            . '--' . $alt . "\r\n"
-            . $htmlPart
+            // The calendar part before the HTML, not after it: Apple Mail shows
+            // the last alternative, and with the calendar last it showed only
+            // "Mail-Anhang.ics" instead of the mail (Livio's test, 10.12.2026).
             . '--' . $alt . "\r\n"
             . 'Content-Type: text/calendar; charset=UTF-8; method=' . $method . "\r\nContent-Transfer-Encoding: base64\r\n\r\n" . $b64($calendar)
+            . '--' . $alt . "\r\n"
+            . $htmlPart
             . '--' . $alt . "--\r\n"
             . '--' . $mixed . "\r\n"
             . "Content-Type: application/ics; name=\"invite.ics\"\r\nContent-Disposition: attachment; filename=\"invite.ics\"\r\nContent-Transfer-Encoding: base64\r\n\r\n"

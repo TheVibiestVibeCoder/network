@@ -529,6 +529,9 @@ check('... from the organizer, sent by the shared account', str_contains($first[
 check('... an invitation calendars understand: REQUEST, the organizer at the guest\'s plus address', str_contains($ics, 'METHOD:REQUEST') && str_contains(str_replace("\r\n ", '', $ics), 'mailto:' . CalendarInvitations::plusAddress($token)) && str_contains($ics, 'SEQUENCE:0'), $ics);
 check('... the guest asked to answer, the others listed', (bool) preg_match('/ATTENDEE;[^\r\n]*RSVP=TRUE[^\r\n]*:mailto:anna@kunde\.at/', str_replace("\r\n ", '', $ics)) && str_contains($ics, 'mailto:bernd@kunde.at'), $ics);
 check('... without the phone\'s alarms or the guest list in the notes', !str_contains($ics, 'VALARM') && !str_contains($ics, 'Externe Gäste'));
+check('... the designed mail last among the alternatives, so Apple Mail shows it and not the calendar file',
+    strpos($first['message'], 'Content-Type: text/plain') < strpos($first['message'], 'Content-Type: text/calendar')
+    && strpos($first['message'], 'Content-Type: text/calendar') < strpos($first['message'], 'Content-Type: text/html'));
 check('... in German, with the place', str_contains(base64_decode((string) preg_replace('/\s+/', '', explode("\r\n\r\n", explode('Content-Type: text/html; charset=UTF-8', $first['message'])[1], 2)[1] ?? '')), 'lädt Sie zu einem Termin ein'));
 check('... nothing is due afterwards', $events->sheet($meeting['uid'], null, $livio)['external']['pending'] === []);
 check('... and the notes say they are invited', str_contains((string) $serverDescription($meeting['uid']), 'Anna Muster <anna@kunde.at>: eingeladen'));
