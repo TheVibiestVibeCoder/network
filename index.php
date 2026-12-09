@@ -1549,6 +1549,10 @@ function assetUrl(string $path): string
                                         <span class="sr-only">List</span>
                                     </button>
                                 </div>
+                                <!-- All projects across the months (project-timeline.js) -->
+                                <button type="button" class="btn btn-icon" id="projectTimelineBtn" title="Timeline" aria-label="Timeline">
+                                    <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" aria-hidden="true"><path d="M4 6.5h9M8 12h10M11 17.5h9"/></svg>
+                                </button>
                                 <!-- Filters beside the view switch: both change what the list shows. -->
                                 <button type="button" class="btn btn-icon list-filter-toggle" id="projectFilterToggle" title="Filters">
                                     <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M7 12h10M10 17h4"/></svg>
@@ -1966,6 +1970,19 @@ function assetUrl(string $path): string
              while reading, [data-ov="edit"] only while editing. A new project
              is the same sheet in edit mode (.is-new), without the sections
              that need a saved project. -->
+        <!-- The projects on a timeline (project-timeline.js). Before the project
+             sheet, so a project opened from it comes up on top. -->
+        <div class="modal ptl-modal" id="projectTimelineModal">
+            <div class="modal-backdrop" data-ptl-close></div>
+            <div class="modal-content ptl-content" role="dialog" aria-modal="true" aria-labelledby="ptlTitle">
+                <div class="modal-header">
+                    <h2 id="ptlTitle">Timeline</h2>
+                    <button type="button" class="modal-close" data-ptl-close aria-label="Close">&times;</button>
+                </div>
+                <div class="ptl-scroll"></div>
+            </div>
+        </div>
+
         <div class="modal" id="projectOverviewModal">
             <div class="modal-backdrop"></div>
             <div class="modal-content modal-large">
@@ -2591,6 +2608,7 @@ function assetUrl(string $path): string
         <script src="<?= assetUrl('assets/js/meeting.js') ?>"></script>
         <?php endif; ?>
         <script src="<?= assetUrl('assets/js/app.js') ?>"></script>
+        <script src="<?= assetUrl('assets/js/project-timeline.js') ?>"></script>
         <script src="<?= assetUrl('assets/js/companies.js') ?>"></script>
         <script src="<?= assetUrl('assets/js/project-history.js') ?>"></script>
         <script src="<?= assetUrl('assets/js/bookkeeping.js') ?>"></script>

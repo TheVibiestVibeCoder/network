@@ -4462,6 +4462,7 @@
                 state.projects = result.data;
                 renderProjects(state.projects);
                 loadDeletedProjects();
+                if (window.CRMTimeline) window.CRMTimeline.refresh();
             } else {
                 console.error('Failed to load projects:', result.error);
             }
@@ -7498,6 +7499,9 @@
                     } else {
                         closeOverviewModal();
                     }
+                } else if (window.CRMTimeline && window.CRMTimeline.isOpen()) {
+                    // Under every sheet: it closes last.
+                    window.CRMTimeline.close();
                 }
             }
 

@@ -15772,3 +15772,206 @@ button.fin-sc-dot:focus-visible {
     margin: 0 7px 0 0;
     cursor: inherit;
 }
+
+/* ==========================================================================
+   49. Project timeline (09.12.2026)
+   Every project as a bar across the months, opened from the Projects
+   toolbar (project-timeline.js). The bar takes the product's colour; how
+   it is drawn says how sure the work is: solid while it runs, faded when
+   done, hatched with a dashed edge while it is not yet won. Under every
+   sheet, so a project opened from it comes up on top.
+   ========================================================================== */
+
+.modal.ptl-modal { z-index: 990; }
+
+.ptl-content {
+    width: min(1240px, 100%);
+    max-width: none;
+    height: min(780px, 100%);
+    display: flex;
+    flex-direction: column;
+}
+
+.ptl-scroll {
+    flex: 1;
+    min-height: 0;
+    overflow: auto;
+    overscroll-behavior: contain;
+}
+
+.ptl-scroll > .empty-state { padding: 48px 24px; }
+
+.ptl-grid {
+    --ptl-label: 280px;
+    --ptl-col: 68px;
+    min-width: calc(var(--ptl-label) + var(--ptl-months) * var(--ptl-col));
+    padding-bottom: 12px;
+}
+
+.ptl-head,
+.ptl-row,
+.ptl-rules {
+    display: grid;
+    grid-template-columns: var(--ptl-label) 1fr;
+}
+
+.ptl-label {
+    position: sticky;
+    left: 0;
+    z-index: 2;
+    min-width: 0;
+    padding: 0 16px 0 24px;
+    background: var(--c-surface);
+}
+
+.ptl-track { position: relative; }
+
+/* ---- Months ---- */
+
+.ptl-head {
+    position: sticky;
+    top: 0;
+    z-index: 3;
+    height: 44px;
+    background: var(--c-surface);
+    border-bottom: 1px solid var(--c-line);
+}
+
+.ptl-corner { z-index: 4; }
+
+.ptl-months {
+    display: grid;
+    grid-template-columns: repeat(var(--ptl-months), 1fr);
+}
+
+.ptl-month {
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    padding-left: 8px;
+    border-left: 1px solid var(--c-line-2);
+    font: 500 var(--t-xs)/1.25 var(--font);
+    color: var(--c-ink-3);
+    white-space: nowrap;
+}
+
+.ptl-month.is-year { border-left-color: var(--c-line-strong); }
+.ptl-year { color: var(--c-ink-4); font-weight: 500; }
+
+/* ---- Rows ---- */
+
+.ptl-body { position: relative; }
+
+/* Today, under the bars. */
+.ptl-rules {
+    position: absolute;
+    inset: 0;
+    z-index: 0;
+    pointer-events: none;
+}
+
+.ptl-rules .ptl-label { background: none; }
+
+.ptl-today {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    width: 2px;
+    margin-left: -1px;
+    background: var(--c-accent);
+    opacity: 0.55;
+}
+
+.ptl-row {
+    height: 58px;
+    border-top: 1px solid var(--c-line-2);
+    cursor: pointer;
+}
+
+.ptl-rules + .ptl-row { border-top: 0; }
+.ptl-row.is-new-stage { border-top-color: var(--c-line-strong); }
+
+.ptl-row .ptl-label {
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    gap: 5px;
+}
+
+.ptl-row .ptl-track {
+    background-image: linear-gradient(to right, var(--c-line-2) 1px, transparent 1px);
+    background-size: calc(100% / var(--ptl-months)) 100%;
+}
+
+.ptl-row:hover .ptl-label,
+.ptl-row:focus-visible .ptl-label { background: var(--c-tint-3); }
+.ptl-row:hover .ptl-track,
+.ptl-row:focus-visible .ptl-track { background-color: color-mix(in srgb, var(--c-tint-3) 60%, transparent); }
+
+.ptl-row:focus-visible { outline: 2px solid var(--c-accent); outline-offset: -2px; }
+
+.ptl-name {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font: 600 var(--t-base)/1.25 var(--font);
+    color: var(--c-ink);
+}
+
+.ptl-tags {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+    overflow: hidden;
+}
+
+.ptl-tags .project-stage-badge { height: 20px; }
+.ptl-tags .product-chip { overflow: hidden; text-overflow: ellipsis; }
+
+/* ---- Bars ---- */
+
+.ptl-bar {
+    position: absolute;
+    top: 50%;
+    z-index: 1;
+    min-width: 8px;
+    height: 22px;
+    transform: translateY(-50%);
+    border-radius: var(--r-full); corner-shape: round;
+    box-sizing: border-box;
+}
+
+/* Running: the product's colour, solid. */
+.ptl-bar.is-running {
+    background: var(--product-tone);
+    box-shadow: 0 1px 3px color-mix(in srgb, var(--product-tone) 35%, transparent);
+}
+
+/* Done: the same colour, faded. */
+.ptl-bar.is-done {
+    background: color-mix(in srgb, var(--product-tone) 30%, var(--c-surface));
+}
+
+/* Not yet won (Proposal, Negotiation, Lead): hatched, a dashed edge. */
+.ptl-bar.is-pending {
+    background: repeating-linear-gradient(135deg,
+        color-mix(in srgb, var(--product-tone) 44%, var(--c-surface)) 0 4px,
+        color-mix(in srgb, var(--product-tone) 12%, var(--c-surface)) 4px 9px);
+    border: 1.5px dashed color-mix(in srgb, var(--product-tone) 90%, var(--c-ink-3));
+}
+
+/* No End yet: it runs on and fades out. */
+.ptl-bar.is-open-end {
+    border-top-right-radius: 0;
+    border-bottom-right-radius: 0;
+    border-right: 0;
+    -webkit-mask-image: linear-gradient(to right, #000 45%, transparent);
+    mask-image: linear-gradient(to right, #000 45%, transparent);
+}
+
+@media (max-width: 768px) {
+    .ptl-grid { --ptl-label: 172px; --ptl-col: 56px; }
+    .ptl-label { padding: 0 10px 0 16px; }
+    .ptl-content { height: 100%; }
+}
