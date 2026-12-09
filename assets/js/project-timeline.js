@@ -4,10 +4,14 @@
  *
  * Every open project is on it, whatever the page's search - completed ones
  * are history and stay off: the stages from the furthest on down (In
- * Progress, Proposal, Negotiation, Lead), by start within a stage. The months run from the earliest start to the latest end,
- * so nothing is cut off.
+ * Progress, Proposal, Negotiation, Lead), by start within a stage. The
+ * months run from the earliest start to the latest end, so nothing is cut
+ * off.
  *
- * The bar takes the product's colour; how it is drawn says how sure it is:
+ * Each bar carries the project's name, stage and product; a bar too short
+ * for them has them beside it. Its colour is the stage's or the product's,
+ * by the switch in the header (kept in this browser). How it is drawn says
+ * how sure the work is:
  *   In progress   solid - the work that runs now
  *   Proposal, Negotiation, Lead   hatched with a dashed edge - not yet won
  * A project without an End runs on for three months and fades out.
@@ -25,9 +29,12 @@
     const OPEN_END_MONTHS = 3;
     const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
+    const COLOR_KEY = 'crm.timelineColor';
+
     let modal = null;
     let body = null;
     let loading = null;
+    let colorBy = 'stage';
 
     const esc = value => String(value == null ? '' : value)
         .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
@@ -99,8 +106,8 @@
 
         const pct = v => ((v - first) / count * 100).toFixed(3) + '%';
         const now = monthPos(new Date());
-        const today = now >= first && now <= first + count
-            ? `<div class="ptl-today" style="left: ${pct(now)}"></div>` : '';
+        // Today: drawn in the rows' background, so it is always under the bars.
+        const today = now >= first && now <= first + count ? ` style="--ptl-today: ${pct(now)}"` : '';
 
         let previousStage = null;
         const lines = rows.map(r => {
@@ -114,33 +121,27 @@
             return `
                 <div class="ptl-row${breakBefore ? ' is-new-stage' : ''}" role="button" tabindex="0" data-id="${esc(p.id)}"
                      aria-label="${esc(`${p.name}, ${stageLabel(r.stage)}${product ? ', ' + product : ''}, ${when}`)}">
-                    <div class="ptl-label">
-                        <span class="ptl-name" title="${esc(p.name)}">${esc(p.name)}</span>
-                        <span class="ptl-tags">
-                            <span class="project-stage-badge stage-${esc(stageKey(r.stage))}">${esc(stageLabel(r.stage))}</span>
-                            ${product ? `<span class="product-chip" data-product="${esc(product)}">${esc(product)}</span>` : ''}
+                    <div class="ptl-bar ${kind}${r.end ? '' : ' is-open-end'}" data-stage="${esc(stageKey(r.stage))}" data-product="${esc(product)}"
+                         style="left: ${pct(r.from)}; width: ${((r.to - r.from) / count * 100).toFixed(3)}%"
+                         title="${esc(`${p.name}\n${company}${when}`)}">
+                        <span class="ptl-fill"></span>
+                        <span class="ptl-text">
+                            <span class="ptl-name">${esc(p.name)}</span>
+                            <span class="ptl-meta"><span>${esc(stageLabel(r.stage))}</span>${product ? `<span>${esc(product)}</span>` : ''}</span>
                         </span>
-                    </div>
-                    <div class="ptl-track">
-                        <div class="ptl-bar ${kind}${r.end ? '' : ' is-open-end'}" data-product="${esc(product)}"
-                             style="left: ${pct(r.from)}; width: ${((r.to - r.from) / count * 100).toFixed(3)}%"
-                             title="${esc(`${p.name}\n${company}${when}`)}"></div>
                     </div>
                 </div>`;
         }).join('');
 
         body.innerHTML = `
-            <div class="ptl-grid" style="--ptl-months: ${count}">
-                <div class="ptl-head">
-                    <div class="ptl-label ptl-corner"></div>
-                    <div class="ptl-track ptl-months">${months.join('')}</div>
-                </div>
-                <div class="ptl-body">
-                    <div class="ptl-rules" aria-hidden="true"><div class="ptl-label"></div><div class="ptl-track">${today}</div></div>
+            <div class="ptl-grid" data-color="${colorBy}" style="--ptl-months: ${count}">
+                <div class="ptl-months">${months.join('')}</div>
+                <div class="ptl-body${today ? ' has-today' : ''}"${today}>
                     ${lines}
                 </div>
             </div>`;
 
+        fitLabels();
         scrollToToday(now, first, count);
     }
 
@@ -150,6 +151,63 @@
         if (!track || body.scrollWidth <= body.clientWidth) return;
         const x = (now - first) / count * track.offsetWidth;
         body.scrollLeft = Math.max(0, x - track.offsetWidth / count * 2);
+    }
+
+    /**
+     * Name, stage and product sit in the bar when they fit; otherwise beside
+     * it - after it, or before it when the timeline ends too soon.
+     */
+    function fitLabels() {
+        const grid = body.querySelector('.ptl-grid');
+        if (!grid) return;
+        const width = grid.clientWidth;
+        grid.querySelectorAll('.ptl-bar').forEach(bar => {
+            bar.classList.remove('is-outside', 'is-outside-left');
+            const text = bar.querySelector('.ptl-text');
+            const pad = 28;
+            if (text.scrollWidth + pad <= bar.clientWidth) return;
+            const after = bar.offsetLeft + bar.offsetWidth + 8 + text.scrollWidth <= width;
+            bar.classList.add('is-outside');
+            if (!after && bar.offsetLeft - 8 - text.scrollWidth >= 0) bar.classList.add('is-outside-left');
+        });
+        contrast();
+    }
+
+    /** Text on a solid bar: white on a dark colour, ink on a light one. */
+    function contrast() {
+        body.querySelectorAll('.ptl-bar.is-running').forEach(bar => {
+            const rgb = parseColor(getComputedStyle(bar.querySelector('.ptl-fill')).backgroundColor);
+            const light = rgb ? luminance(rgb) > 0.4 : false;
+            bar.classList.toggle('on-light', light);
+        });
+    }
+
+    /** "rgb(1, 2, 3)" or "color(srgb 0.1 0.2 0.3)" → [r, g, b] in 0..1 */
+    function parseColor(value) {
+        const n = String(value || '').match(/[\d.]+/g);
+        if (!n || n.length < 3) return null;
+        const v = n.slice(0, 3).map(Number);
+        return /^color\(/.test(value) ? v : v.map(x => x / 255);
+    }
+
+    function luminance([r, g, b]) {
+        const lin = c => (c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4));
+        return 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b);
+    }
+
+    function setColorBy(next) {
+        colorBy = next === 'product' ? 'product' : 'stage';
+        try { localStorage.setItem(COLOR_KEY, colorBy); } catch (e) { /* private mode */ }
+        modal.querySelectorAll('[data-ptl-color]').forEach(btn => {
+            const on = btn.dataset.ptlColor === colorBy;
+            btn.classList.toggle('active', on);
+            btn.setAttribute('aria-pressed', String(on));
+        });
+        const grid = body.querySelector('.ptl-grid');
+        if (grid) {
+            grid.dataset.color = colorBy;
+            contrast();
+        }
     }
 
     async function load() {
@@ -202,6 +260,20 @@
         if (button) button.addEventListener('click', open);
         modal.querySelectorAll('[data-ptl-close]').forEach(el => el.addEventListener('click', close));
 
+        let saved = 'stage';
+        try { saved = localStorage.getItem(COLOR_KEY) || 'stage'; } catch (e) { /* private mode */ }
+        setColorBy(saved);
+        modal.querySelectorAll('[data-ptl-color]').forEach(btn => {
+            btn.addEventListener('click', () => setColorBy(btn.dataset.ptlColor));
+        });
+
+        let resizing = null;
+        window.addEventListener('resize', () => {
+            if (!isOpen()) return;
+            cancelAnimationFrame(resizing);
+            resizing = requestAnimationFrame(fitLabels);
+        });
+
         body.addEventListener('click', event => {
             const row = event.target.closest('.ptl-row');
             if (row) openRow(row);
@@ -213,7 +285,7 @@
                 openRow(row);
             }
         });
-        // Product colours or names changed: the chips and bars follow.
+        // Product colours or names changed: the bars follow.
         document.addEventListener('crm:products-changed', refresh);
     }
 

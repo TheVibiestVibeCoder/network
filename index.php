@@ -1977,7 +1977,13 @@ function assetUrl(string $path): string
             <div class="modal-content ptl-content" role="dialog" aria-modal="true" aria-labelledby="ptlTitle">
                 <div class="modal-header">
                     <h2 id="ptlTitle">Timeline</h2>
-                    <button type="button" class="modal-close" data-ptl-close aria-label="Close">&times;</button>
+                    <div class="ptl-head-actions">
+                        <div class="segmented" role="group" aria-label="Colour bars by">
+                            <button type="button" class="segmented-btn active" data-ptl-color="stage" aria-pressed="true" title="Colour by stage">Stage</button>
+                            <button type="button" class="segmented-btn" data-ptl-color="product" aria-pressed="false" title="Colour by product">Product</button>
+                        </div>
+                        <button type="button" class="modal-close" data-ptl-close aria-label="Close">&times;</button>
+                    </div>
                 </div>
                 <div class="ptl-scroll"></div>
             </div>
