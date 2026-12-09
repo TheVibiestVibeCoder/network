@@ -186,6 +186,9 @@ final class CalendarEvents
             'description'     => $instance['description'],
             'url'             => $instance['url'],
             'type'            => CalendarTypes::of($uid),
+            // Its own buffer, null on a side that takes the working hours'.
+            'buffer_before'   => CalendarBuffers::of($uid)['before'],
+            'buffer_after'    => CalendarBuffers::of($uid)['after'],
             'video_url'       => CalendarIcs::videoLink($instance['location'], $instance['url'], $instance['description']),
             'organizer'       => $organizerEmail !== ''
                 ? ['email' => $organizerEmail, 'name' => isset($team[$organizerEmail]) ? $team[$organizerEmail]['name'] : ($organizer['name'] ?? null), 'team' => isset($team[$organizerEmail])]
@@ -327,6 +330,8 @@ final class CalendarEvents
             $source = $this->targetCalendar($organizer, $team, $work);
         }
         $type = CalendarTypes::valid($input['type'] ?? null);
+        $bufferBefore = CalendarBuffers::valid($input['buffer_before'] ?? null);
+        $bufferAfter = CalendarBuffers::valid($input['buffer_after'] ?? null);
 
         $fields = $this->fields($input, true);
         $repeat = array_key_exists('repeat', $fields) ? $fields['repeat'] : null;
@@ -355,6 +360,9 @@ final class CalendarEvents
         if ($type !== null) {
             CalendarTypes::set($uid, $type, $viewer['user_id']);
         }
+        if ($bufferBefore !== null || $bufferAfter !== null) {
+            CalendarBuffers::set($uid, $bufferBefore, $bufferAfter, $viewer['user_id']);
+        }
 
         foreach ((array) ($input['links'] ?? []) as $link) {
             if (is_array($link) && isset($link['type'], $link['target_id'])) {
@@ -380,16 +388,23 @@ final class CalendarEvents
         [$original, $source, $organizer] = $this->editable($uid, $viewer);
         $setType = array_key_exists('type', $input);
         $type = $setType ? CalendarTypes::valid($input['type']) : null;
+        // The buffer is the CRM's too: both sides at once, as the sheet sends them.
+        $setBuffer = array_key_exists('buffer_before', $input) || array_key_exists('buffer_after', $input);
+        $bufferBefore = $setBuffer ? CalendarBuffers::valid($input['buffer_before'] ?? null) : null;
+        $bufferAfter = $setBuffer ? CalendarBuffers::valid($input['buffer_after'] ?? null) : null;
         $fromPrivate = $source['kind'] === 'private';
         $currentKey = self::calendarKey($organizer, (string) $source['kind']);
         $newKey = strtolower(trim((string) ($input['organizer'] ?? '')));
         $moving = $newKey !== '' && $newKey !== $currentKey;
         $toPrivate = $moving ? strncmp($newKey, 'private:', 8) === 0 : $fromPrivate;
         $newOrganizer = $moving ? ($toPrivate ? substr($newKey, 8) : $newKey) : $organizer;
-        if (!$moving && !array_diff(array_keys($input), ['base', 'type', 'organizer'])) {
-            // Only the type: the CRM's, nothing goes to the server.
+        if (!$moving && !array_diff(array_keys($input), ['base', 'type', 'organizer', 'buffer_before', 'buffer_after'])) {
+            // Only the type or the buffer: the CRM's, nothing goes to the server.
             if ($setType) {
                 CalendarTypes::set($uid, $type, $viewer['user_id']);
+            }
+            if ($setBuffer) {
+                CalendarBuffers::set($uid, $bufferBefore, $bufferAfter, $viewer['user_id']);
             }
             return ['uid' => $uid, 'occurrence' => $occurrence, 'warnings' => []];
         }
@@ -497,6 +512,9 @@ final class CalendarEvents
         if ($setType) {
             CalendarTypes::set($uid, $type, $viewer['user_id']);
         }
+        if ($setBuffer) {
+            CalendarBuffers::set($uid, $bufferBefore, $bufferAfter, $viewer['user_id']);
+        }
         return ['uid' => $uid, 'occurrence' => $occurrence, 'warnings' => $warnings];
     }
 
@@ -594,6 +612,7 @@ final class CalendarEvents
         $warnings = $this->copies->removeAll($uid, $organizer);
         CalendarLinks::removeForEvent($uid);
         CalendarTypes::remove($uid);
+        CalendarBuffers::remove($uid);
         return ['uid' => $uid, 'cancelled' => 'series', 'warnings' => $warnings];
     }
 

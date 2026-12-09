@@ -450,6 +450,21 @@ $slots = CalendarAvailability::freeSlots([VIVIAN], 30, day(6), day(7), CalendarS
 $local = array_map(static fn ($s) => (new DateTimeImmutable($s['start']))->setTimezone($zone)->format('H:i') . '-' . (new DateTimeImmutable($s['end']))->setTimezone($zone)->format('H:i'), $slots);
 check('"Find a free slot" keeps 45 minutes clear around an external appointment', $local === ['08:00-11:15', '13:45-18:00'], $local);
 
+$puts = $server->puts;
+$events->update($visit['uid'], null, 'series', ['buffer_before' => 15, 'buffer_after' => 0], $livio);
+check('an own buffer is the CRM\'s: never written to the server', $server->puts === $puts);
+$sheet = $events->sheet($visit['uid'], null, $livio);
+check('... the sheet has it', $sheet['buffer_before'] === 15 && $sheet['buffer_after'] === 0, [$sheet['buffer_before'], $sheet['buffer_after']]);
+$slots = CalendarAvailability::freeSlots([VIVIAN], 30, day(6), day(7), CalendarSettings::workingHours(), 0);
+$local = array_map(static fn ($s) => (new DateTimeImmutable($s['start']))->setTimezone($zone)->format('H:i') . '-' . (new DateTimeImmutable($s['end']))->setTimezone($zone)->format('H:i'), $slots);
+check('... and "Find a free slot" keeps it instead of the 45 minutes of travel', $local === ['08:00-11:45', '13:00-18:00'], $local);
+$events->update($visit['uid'], null, 'series', ['buffer_before' => null, 'buffer_after' => null], $livio);
+check('... set back to the working hours\' buffer', CalendarBuffers::of($visit['uid']) === ['before' => null, 'after' => null]);
+$withBuffer = $events->create(['title' => 'Mit Puffer', 'organizer' => VIVIAN, 'buffer_before' => 30, 'start' => day(6) . 'T15:00', 'end' => day(6) . 'T16:00'], $livio);
+check('a new appointment keeps the buffer it was made with', CalendarBuffers::of($withBuffer['uid']) === ['before' => 30, 'after' => null]);
+$events->cancel($withBuffer['uid'], null, 'series', null, $livio);
+check('... and loses it when it is deleted', CalendarBuffers::of($withBuffer['uid']) === ['before' => null, 'after' => null]);
+
 $db->exec("UPDATE calendar_sources SET visibility = 'private' WHERE href = '" . $work['vivian'] . "'");
 $masked = null;
 foreach (items($markus, day(6), day(7)) as $candidate) {

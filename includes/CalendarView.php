@@ -356,7 +356,7 @@ final class CalendarView
             // Yours: in your calendar, or you take part (and did not decline).
             $item['mine'] = (bool) array_intersect(array_merge($item['owners'], $item['people']), $viewer['emails']);
             $item['type'] = $types[$item['uid']] ?? null;
-            $item['buffer'] = $item['all_day'] ? 0 : CalendarTypes::buffer($item['type'], $hours);
+            self::withBuffer($item, $item['uid'], $hours);
             $items[] = $item;
         }
         // A hidden copy of an appointment the viewer already sees in full -
@@ -364,7 +364,9 @@ final class CalendarView
         foreach ($hidden as [$key, $row, $owner]) {
             if (!isset($groups[$key])) {
                 $item = self::masked($row, $owner);
-                $item['buffer'] = $item['all_day'] ? 0 : CalendarTypes::buffer($types[(string) $row['uid']] ?? null, $hours);
+                $item['type_for_buffer'] = $types[(string) $row['uid']] ?? null;
+                self::withBuffer($item, (string) $row['uid'], $hours);
+                unset($item['type_for_buffer']);
                 $items[] = $item;
             }
         }
@@ -376,17 +378,35 @@ final class CalendarView
     }
 
     /**
+     * The time an appointment keeps clear before and after it, as the grid
+     * draws it: buffer_before / buffer_after in minutes, 0 where it draws
+     * none (all day, or only the plain working-hours buffer).
+     */
+    private static function withBuffer(array &$item, string $uid, array $hours): void
+    {
+        $type = array_key_exists('type_for_buffer', $item) ? $item['type_for_buffer'] : ($item['type'] ?? null);
+        $around = CalendarBuffers::around($uid, $type, $hours);
+        $show = !$item['all_day'] && $around['shown'];
+        $item['buffer_before'] = $show ? $around['before'] : 0;
+        $item['buffer_after'] = $show ? $around['after'] : 0;
+        $item['buffer_own'] = $around['own'];
+        // As before: the larger side, for code that knows one buffer only.
+        $item['buffer'] = max($item['buffer_before'], $item['buffer_after']);
+    }
+
+    /**
      * Busy intervals per person, for finding free time. Uses every calendar
      * of the person, hidden ones included - but returns times only, and the
      * type (for the travel buffer around external appointments).
      *
      * @param list<string> $emails
-     * @return array<string, list<array{0: int, 1: int, 2: ?string}>> email => [[start, end] unix seconds, type]
+     * @return array<string, list<array{0: int, 1: int, 2: ?string, 3: ?int, 4: ?int}>> email => [[start, end] unix seconds, type, own buffer before and after in minutes]
      */
     public static function busy(array $emails, string $fromDate, string $toDate, ?string $excludeUid = null): array
     {
         $zone = new DateTimeZone(CALENDAR_TIMEZONE);
         $types = CalendarTypes::all();
+        $buffers = CalendarBuffers::all();
         $busy = array_fill_keys($emails, []);
         foreach (self::instances($fromDate, $toDate) as $row) {
             $owner = strtolower((string) $row['owner_email']);
@@ -404,7 +424,10 @@ final class CalendarView
                 $start = (new DateTimeImmutable($row['starts_at'], new DateTimeZone('UTC')))->getTimestamp();
                 $end = (new DateTimeImmutable($row['ends_at'], new DateTimeZone('UTC')))->getTimestamp();
             }
-            $busy[$owner][] = [$start, max($start, $end), (int) $row['all_day'] === 1 ? null : ($types[(string) $row['uid']] ?? null)];
+            $allDay = (int) $row['all_day'] === 1;
+            $own = $allDay ? null : ($buffers[(string) $row['uid']] ?? null);
+            $busy[$owner][] = [$start, max($start, $end), $allDay ? null : ($types[(string) $row['uid']] ?? null),
+                $own['before'] ?? null, $own['after'] ?? null];
         }
         return $busy;
     }

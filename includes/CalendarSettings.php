@@ -307,7 +307,7 @@ final class CalendarSettings
  * Common free time of several people, inside working hours, keeping the
  * buffer (working hours "buffer", in minutes) clear before and after every
  * appointment - around external ones the longer of it and "external_buffer"
- * (travel).
+ * (travel); an appointment's own buffer (CalendarBuffers) where it has one.
  *
  * Reads every calendar of each person, hidden ones included, but hands back
  * only the gaps - never what fills the rest.
@@ -359,13 +359,15 @@ final class CalendarAvailability
         // Nothing starts in the past; from now on, on the next quarter hour.
         $earliest = (int) (ceil($now / 900) * 900);
 
-        $buffer = max(0, (int) ($workingHours['buffer'] ?? 0)) * 60;
-        $external = max($buffer, (int) ($workingHours['external_buffer'] ?? 0) * 60);
         $busy = [];
         foreach (CalendarView::busy($emails, $fromDate, $toDate) as $intervals) {
-            foreach ($intervals as [$start, $end, $type]) {
-                $around = $type === 'external' ? $external : $buffer;
-                $busy[] = [$start - $around, $end + $around];
+            foreach ($intervals as $interval) {
+                [$start, $end, $type] = $interval;
+                // An appointment's own buffer wins on its side; else the working hours'.
+                $standard = CalendarBuffers::standard($type, $workingHours);
+                $before = ($interval[3] ?? null) ?? $standard;
+                $after = ($interval[4] ?? null) ?? $standard;
+                $busy[] = [$start - $before * 60, $end + $after * 60];
             }
         }
         $busy = self::merge($busy);

@@ -1008,6 +1008,19 @@ class Database
             )
         ");
 
+        // An appointment's own buffer before and after it, in minutes - set
+        // in its sheet; without one the working hours' buffer applies. Kept
+        // as it was set: changing the working hours does not touch it.
+        $db->exec("
+            CREATE TABLE IF NOT EXISTS calendar_event_buffers (
+                uid VARCHAR(512) PRIMARY KEY,
+                before_min INTEGER,
+                after_min INTEGER,
+                updated_by INTEGER,
+                updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
+            )
+        ");
+
         // "Busy" was a second way of hiding a calendar, the same as Private
         // but for its label. Only Private is left.
         $db->exec("UPDATE calendar_sources SET visibility = 'private' WHERE visibility NOT IN ('details', 'private')");

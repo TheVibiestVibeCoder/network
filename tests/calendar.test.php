@@ -454,6 +454,50 @@ check('a buffer keeps time clear before and after appointments', $buffered === [
     '2026-12-16T11:30:00Z/2026-12-16T12:30:00Z',
 ], $buffered);
 
+// An appointment's own buffer wins over the working hours' on its side.
+CalendarBuffers::set('shared-1', 0, 60, null);
+$own = array_map(static function (array $s): string {
+    return $s['start'] . '/' . $s['end'];
+}, CalendarAvailability::freeSlots([LIVIO, MARKUS], 60, '2026-12-16', '2026-12-17', $hours, $before));
+check('an own buffer after an appointment keeps that time clear', $own === [
+    '2026-12-16T07:00:00Z/2026-12-16T08:30:00Z',
+    '2026-12-16T12:00:00Z/2026-12-16T13:00:00Z',
+], $own);
+CalendarBuffers::set('shared-1', 0, 0, null);
+$none = array_map(static function (array $s): string {
+    return $s['start'] . '/' . $s['end'];
+}, CalendarAvailability::freeSlots([LIVIO, MARKUS], 60, '2026-12-16', '2026-12-17', $hours + ['buffer' => 30], $before));
+check('an own buffer of nothing beats the working hours\' 30 minutes', $none === [
+    '2026-12-16T07:00:00Z/2026-12-16T08:00:00Z',
+    '2026-12-16T11:00:00Z/2026-12-16T12:30:00Z',
+], $none);
+
+CalendarBuffers::set('shared-1', 15, 60, null);
+$sharedItem = static function (): ?array {
+    foreach (CalendarView::range('2026-12-16', '2026-12-17', viewer(LIVIO)) as $item) {
+        if (($item['uid'] ?? null) === 'shared-1') {
+            return $item;
+        }
+    }
+    return null;
+};
+$item = $sharedItem();
+check('the grid draws an own buffer, each side as set', $item && $item['buffer_before'] === 15 && $item['buffer_after'] === 60 && $item['buffer_own'] === true, $item);
+$keptHours = CalendarSettings::workingHours();
+CalendarSettings::setWorkingHours(['days' => [1, 2, 3, 4, 5], 'start' => '08:00', 'end' => '18:00', 'buffer' => 60, 'external_buffer' => 120]);
+$item = $sharedItem();
+check('changing the working hours leaves an own buffer as it was', $item && $item['buffer_before'] === 15 && $item['buffer_after'] === 60, $item);
+CalendarSettings::setWorkingHours($keptHours);
+CalendarBuffers::remove('shared-1');
+$item = $sharedItem();
+check('without an own buffer the grid draws none around an appointment that is not external', $item && $item['buffer_before'] === 0 && $item['buffer_own'] === false, $item);
+try {
+    CalendarBuffers::valid(7);
+    check('a buffer is one of the offered lengths', false);
+} catch (InvalidArgumentException $e) {
+    check('a buffer is one of the offered lengths', true);
+}
+
 // =============================================================================
 // Settings
 // =============================================================================

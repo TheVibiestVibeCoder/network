@@ -144,6 +144,24 @@
         return h + ' h' + (m ? ' ' + m + ' min' : '');
     }
 
+    /** As CalendarBuffers::CHOICES: what an appointment's own buffer can be. */
+    const OWN_BUFFERS = [0, 5, 10, 15, 20, 30, 45, 60, 90, 120];
+
+    /** The working hours' buffer for an appointment of this type (CalendarBuffers::standard). */
+    function standardBuffer(type) {
+        const wh = (state.data && state.data.working_hours) || {};
+        const buffer = Math.max(0, Number(wh.buffer) || 0);
+        return type === 'external' ? Math.max(buffer, Number(wh.external_buffer) || 0) : buffer;
+    }
+
+    const bufferWord = minutes => (minutes ? durationLabel(minutes) : 'None');
+
+    /** A buffer select's options: the working hours' first ('' - it follows them), then the own lengths. */
+    function bufferOptions(value, type) {
+        return `<option value=""${value === '' ? ' selected' : ''}>Default (${esc(bufferWord(standardBuffer(type)))})</option>`
+            + OWN_BUFFERS.map(m => `<option value="${m}"${value === String(m) ? ' selected' : ''}>${esc(bufferWord(m))}</option>`).join('');
+    }
+
     /** "now", "5m", "3h", "2d": how long ago, as short as it gets. */
     function ago(ts) {
         const seconds = Math.max(0, Math.round((Date.now() - ts) / 1000));
@@ -968,7 +986,7 @@
                 .filter(block => block.seg);
             layoutDay(blocks, columnWidth(i));
             // Travel time around external appointments, behind them.
-            const buffers = blocks.filter(block => block.item.buffer > 0).map(bufferHtml).join('');
+            const buffers = blocks.filter(block => (block.item.buffer_before ?? block.item.buffer) > 0 || (block.item.buffer_after ?? block.item.buffer) > 0).map(bufferHtml).join('');
             // Behind the appointments: outside working hours, found free slots.
             const off = workingDay(day)
                 ? `<div class="tcal-offhours" style="top:0;height:${workStart * hourPx / 60}px"></div><div class="tcal-offhours" style="top:${workEnd * hourPx / 60}px;bottom:0"></div>`
@@ -1012,10 +1030,12 @@
                 </button>`;
     }
 
-    /** The buffer before and after an external appointment, in its lane. */
+    /** The buffer before and after an appointment (travel around an external one), in its lane. */
     function bufferHtml(block) {
         const { item, seg } = block;
-        const label = durationLabel(item.buffer) + ' travel';
+        const beforeMin = item.buffer_before ?? item.buffer;
+        const afterMin = item.buffer_after ?? item.buffer;
+        const word = item.buffer_own ? 'buffer' : 'travel';
         const across = blockGeometry(block).replace(/;z-index:\d+/, '');
         // A soft area behind the appointment over all the time it binds; it
         // runs a little under the appointment, so it reads as one piece.
@@ -1024,12 +1044,13 @@
             if (to <= from) return '';
             const height = (to - from) * hourPx / 60;
             const top = from * hourPx / 60 - (side === 'after' ? OVERLAP : 0);
-            const tag = height >= 22 ? `<span class="tcal-buffer-tag">${esc(durationLabel(item.buffer))}</span>` : '';
-            return `<div class="tcal-buffer is-${side}" style="top:${top}px;height:${height + OVERLAP}px;${across}" title="${esc(label)}" aria-hidden="true">${tag}</div>`;
+            const minutes = side === 'before' ? beforeMin : afterMin;
+            const tag = height >= 22 ? `<span class="tcal-buffer-tag">${esc(durationLabel(minutes))}</span>` : '';
+            return `<div class="tcal-buffer is-${side}" style="top:${top}px;height:${height + OVERLAP}px;${across}" title="${esc(durationLabel(minutes) + ' ' + word + ' ' + side)}" aria-hidden="true">${tag}</div>`;
         };
         // Only where the appointment starts and ends on this day.
-        const before = seg.start > 0 ? band(Math.max(0, seg.start - item.buffer), seg.start, 'before') : '';
-        const after = seg.end < 1440 ? band(seg.end, Math.min(1440, seg.end + item.buffer), 'after') : '';
+        const before = seg.start > 0 && beforeMin > 0 ? band(Math.max(0, seg.start - beforeMin), seg.start, 'before') : '';
+        const after = seg.end < 1440 && afterMin > 0 ? band(seg.end, Math.min(1440, seg.end + afterMin), 'after') : '';
         return before + after;
     }
 
@@ -1283,6 +1304,8 @@
             attendees: new Set((p.attendees || []).filter(email => email !== calendarEmail(organizer))),
             location: '', url: '', reminder: '', description: '',
             type: p.type || '',
+            // '' takes the working hours' buffer; a number of minutes is the appointment's own.
+            buffer_before: '', buffer_after: '',
         };
         sheet.pendingLinks = (p.links || []).slice();
         renderSheet();
@@ -1307,6 +1330,8 @@
             description: d.description || '',
             reminder: d.reminder_custom ? 'custom' : (d.reminder === null ? '' : String(d.reminder)),
             type: d.type || '',
+            buffer_before: d.buffer_before === null || d.buffer_before === undefined ? '' : String(d.buffer_before),
+            buffer_after: d.buffer_after === null || d.buffer_after === undefined ? '' : String(d.buffer_after),
         };
         sheet.mode = 'edit';
         sheet.confirm = null;
@@ -1400,7 +1425,9 @@
         place: '<path d="M12 21s-6.5-5.6-6.5-11a6.5 6.5 0 0 1 13 0c0 5.4-6.5 11-6.5 11z"/><circle cx="12" cy="10" r="2.3"/>',
         video: '<rect x="3" y="6.5" width="12.5" height="11" rx="2"/><path d="m15.5 10.5 5-3v9l-5-3"/>',
         people: '<circle cx="9" cy="8.5" r="3.2"/><path d="M3.5 19.5c0-3.3 2.5-5.8 5.5-5.8s5.5 2.5 5.5 5.8"/><path d="M15.5 5.6a3.2 3.2 0 0 1 0 6.1M17.5 13.9c1.9.7 3 2.8 3 5.6"/>',
-        notes: '<path d="M6.5 3.5h7l4 4v13h-11z"/><path d="M13.5 3.5v4h4M9 12h6M9 15.5h6"/>'
+        notes: '<path d="M6.5 3.5h7l4 4v13h-11z"/><path d="M13.5 3.5v4h4M9 12h6M9 15.5h6"/>',
+        // An hourglass: time kept clear around it.
+        buffer: '<path d="M7 3.5h10M7 20.5h10"/><path d="M8 3.5c0 4.5 8 4.5 8 8.5s-8 4-8 8.5M16 3.5c0 4.5-8 4.5-8 8.5s8 4 8 8.5"/>'
     };
 
     function iconFact(icon, label, value) {
@@ -1424,10 +1451,19 @@
         // One line per fact, an icon in front instead of a label.
         const facts = [];
         const type = typeOf(d.type);
+        const ownBuffer = !d.all_day && ((d.buffer_before ?? null) !== null || (d.buffer_after ?? null) !== null);
         if (type) {
-            const travel = d.type === 'external' && state.data && state.data.working_hours.external_buffer
+            const travel = !ownBuffer && d.type === 'external' && state.data && state.data.working_hours.external_buffer
                 ? ` <span class="esheet-muted">· ${esc(durationLabel(state.data.working_hours.external_buffer))} travel before &amp; after</span>` : '';
             facts.push(iconFact(type[0], 'Type', esc(type[1]) + travel));
+        }
+        if (ownBuffer) {
+            const side = v => (v === null || v === undefined ? standardBuffer(d.type) : v);
+            const b = side(d.buffer_before);
+            const a = side(d.buffer_after);
+            facts.push(iconFact('buffer', 'Buffer', b === a
+                ? (b ? esc(durationLabel(b)) + ' buffer before &amp; after' : 'No buffer')
+                : esc(bufferWord(b)) + ' before, ' + esc(bufferWord(a).toLowerCase()) + ' after'));
         }
         // A place that is only the video link is said once, by the button.
         if (d.location && d.location.trim() !== d.video_url) facts.push(iconFact('place', 'Where', linkify(d.location)));
@@ -1568,6 +1604,14 @@
         rows.push(`<div class="esheet-field"><span>Type</span><div class="esheet-types" role="group" aria-label="Type">
                 ${TYPES.map(([key, label]) => `<button type="button" class="esheet-type${f.type === key ? ' is-on' : ''}" data-ef-type="${key}" aria-pressed="${f.type === key}">${typeIcon(key, 15)}<span>${label}</span></button>`).join('')}
             </div></div>`);
+        // Time kept clear around it: the working hours' unless set here; an
+        // own length stays when the working hours change. Not for all day.
+        if (!f.all_day) {
+            rows.push(`<div class="esheet-pair">
+                <label class="esheet-field"><span>Buffer before</span><select class="form-select" data-ef="buffer_before">${bufferOptions(f.buffer_before, f.type)}</select></label>
+                <label class="esheet-field"><span>Buffer after</span><select class="form-select" data-ef="buffer_after">${bufferOptions(f.buffer_after, f.type)}</select></label>
+            </div>`);
+        }
         rows.push(`<div class="esheet-pair">
                 <label class="esheet-field"><span>Where</span><input type="text" class="form-input" data-ef="location" value="${esc(f.location)}" maxlength="500" placeholder="Office, address…"></label>
                 <label class="esheet-field"><span>Video link</span><input type="url" class="form-input" data-ef="url" value="${esc(f.url)}" maxlength="500" placeholder="https://meet.google.com/…"></label>
@@ -1648,6 +1692,8 @@
             repeat: f.freq === 'NONE' ? null : { freq: f.freq, until: f.until || null },
             reminder: f.reminder === '' || f.reminder === 'custom' ? null : Number(f.reminder),
             type: f.type || null,
+            buffer_before: f.all_day || f.buffer_before === '' ? null : Number(f.buffer_before),
+            buffer_after: f.all_day || f.buffer_after === '' ? null : Number(f.buffer_after),
         };
     }
 
@@ -1770,6 +1816,13 @@
             body.attendees = isPrivateKey(f.organizer) ? [] : Array.from(f.attendees);
         }
         if ((f.type || null) !== (d.type || null)) body.type = f.type || null;
+        // Both sides together, as the server keeps them.
+        const ownBefore = f.buffer_before === '' ? null : Number(f.buffer_before);
+        const ownAfter = f.buffer_after === '' ? null : Number(f.buffer_after);
+        if (ownBefore !== (d.buffer_before ?? null) || ownAfter !== (d.buffer_after ?? null)) {
+            body.buffer_before = ownBefore;
+            body.buffer_after = ownAfter;
+        }
         if (!d.repeat_custom) {
             const was = d.repeat ? d.repeat.freq + '|' + (d.repeat.until || '') : 'NONE|';
             const now = f.freq === 'NONE' ? 'NONE|' : f.freq + '|' + (f.until || '');
@@ -2855,6 +2908,10 @@
                     btn.classList.toggle('is-on', on);
                     btn.setAttribute('aria-pressed', on ? 'true' : 'false');
                 });
+                // The default buffer follows the type (longer around external ones).
+                els.sheet.querySelectorAll('[data-ef="buffer_before"], [data-ef="buffer_after"]').forEach(select => {
+                    select.options[0].textContent = `Default (${bufferWord(standardBuffer(sheet.form.type))})`;
+                });
                 return;
             }
             if (target.dataset.esheetAnswer) {
@@ -2989,7 +3046,7 @@
             } else if (field === 'freq') {
                 f.freq = target.value;
                 renderSheet();
-            } else if (field === 'until' || field === 'reminder') {
+            } else if (field === 'until' || field === 'reminder' || field === 'buffer_before' || field === 'buffer_after') {
                 f[field] = target.value;
             } else if (field === 'cal_owner') {
                 // Another person: their (work) calendar.
