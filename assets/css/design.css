@@ -16126,3 +16126,16 @@ button.ins-pop-row:hover, button.ins-pop-row:focus-visible { background: var(--c
 
 .product-missing:hover { background: var(--c-warning-soft); }
 .product-missing:focus-visible { outline: 2px solid var(--c-accent); outline-offset: 2px; }
+
+/* ==========================================================================
+   52. Bookkeeping CSV import: the column selection folded (09.12.2026)
+   One line says what is imported; "Change" opens the selection.
+   ========================================================================== */
+
+details.bk-import-fields > summary { justify-content: space-between; }
+.bk-import-fields-sum { flex: 1; min-width: 0; color: var(--c-ink); }
+.bk-import-fields-act { flex: none; font-size: var(--t-xs); color: var(--c-accent); }
+details.bk-import-fields[open] .bk-import-fields-act { visibility: hidden; }
+.bk-import-fields-body { padding: 2px 14px 14px; }
+.bk-import-fields-body > .form-group:last-child,
+.bk-import-fields-body > .bk-preview-columns { margin-bottom: 0; }

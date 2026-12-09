@@ -2589,8 +2589,22 @@
         ).join('');
 
         els.importHint.style.display = hasMemory ? '' : 'none';
+        // Folded every time: the selection is kept, a look only when something should change.
+        els.importFields.open = false;
+        els.importPreviewFields.open = false;
+        updateColumnsSummary();
         goToColumnsStep();
         els.importModal.classList.add('active');
+    }
+
+    /** "12 of 14 columns, date from Buchungsdatum": the folded selection in one line. */
+    function updateColumnsSummary() {
+        if (!state.csv) return;
+        const boxes = Array.from(els.importColumns.querySelectorAll('input[type="checkbox"]'));
+        const on = boxes.filter(b => b.checked).length;
+        const date = state.csv.headers[parseInt(els.importDateColumn.value, 10)];
+        els.importFieldsSummary.textContent = (on === boxes.length ? `All ${boxes.length} columns` : `${on} of ${boxes.length} columns`)
+            + (date ? `, date from ${date}` : '');
     }
 
     function closeImportModal() {
@@ -2692,12 +2706,14 @@
         });
 
         if (selectedIndexes.length === 0) {
+            els.importFields.open = true;
             showToast('Select at least one column to import', true);
             return;
         }
 
         const dateIndex = parseInt(els.importDateColumn.value, 10);
         if (!selectedIndexes.includes(dateIndex)) {
+            els.importFields.open = true;
             showToast('The date column must be one of the imported columns', true);
             return;
         }
@@ -2743,6 +2759,9 @@
     }
 
     function renderPreviewColumnChips() {
+        const on = activePreviewColumns().length;
+        const all = state.previewColumns.length;
+        els.importPreviewFieldsSummary.textContent = on === all ? `All ${all} columns` : `${on} of ${all} columns`;
         els.importPreviewColumns.innerHTML = state.previewColumns.map(col => {
             const isDateCol = col === state.previewDateColumn;
             const off = state.previewExcludedColumns.has(col);
@@ -3761,6 +3780,10 @@
             importFileName: $('bkImportFileName'),
             importRowCount: $('bkImportRowCount'),
             importColumns: $('bkImportColumns'),
+            importFields: $('bkImportFields'),
+            importFieldsSummary: $('bkImportFieldsSummary'),
+            importPreviewFields: $('bkImportPreviewFields'),
+            importPreviewFieldsSummary: $('bkImportPreviewFieldsSummary'),
             importDateColumn: $('bkImportDateColumn'),
             importHint: $('bkImportHint'),
             importStepColumns: $('bkImportStepColumns'),
@@ -3820,7 +3843,9 @@
             const index = els.importDateColumn.value;
             const checkbox = els.importColumns.querySelector(`input[data-col-index="${index}"]`);
             if (checkbox) checkbox.checked = true;
+            updateColumnsSummary();
         });
+        els.importColumns.addEventListener('change', updateColumnsSummary);
         els.importCancelBtn.addEventListener('click', closeImportModal);
         els.importCloseBtn.addEventListener('click', closeImportModal);
 

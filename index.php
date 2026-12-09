@@ -2401,19 +2401,26 @@ function assetUrl(string $path): string
                         <span id="bkImportRowCount"></span>
                     </div>
 
-                    <!-- Step 1: choose columns and the date column -->
+                    <!-- Step 1: the columns and the date column, folded: the
+                         selection is remembered, so it only needs a look when
+                         something should change (bookkeeping.js). -->
                     <div id="bkImportStepColumns">
-                        <div class="bk-import-hint" id="bkImportHint">
-                            Your previous column selection was restored. Columns not yet in the table will be added as new columns; existing data is never changed.
-                        </div>
-                        <div class="form-group">
-                            <label>Columns to import</label>
-                            <div class="bk-import-columns" id="bkImportColumns"></div>
-                        </div>
-                        <div class="form-group">
-                            <label for="bkImportDateColumn">Date column (used for chronological order and month grouping)</label>
-                            <select id="bkImportDateColumn" class="form-select"></select>
-                        </div>
+                        <details class="import-instructions bk-import-fields" id="bkImportFields">
+                            <summary><span class="bk-import-fields-sum" id="bkImportFieldsSummary"></span><span class="bk-import-fields-act">Change</span></summary>
+                            <div class="bk-import-fields-body">
+                                <div class="bk-import-hint" id="bkImportHint">
+                                    Your previous column selection was restored. Columns not yet in the table will be added as new columns; existing data is never changed.
+                                </div>
+                                <div class="form-group">
+                                    <label>Columns to import</label>
+                                    <div class="bk-import-columns" id="bkImportColumns"></div>
+                                </div>
+                                <div class="form-group">
+                                    <label for="bkImportDateColumn">Date column (used for chronological order and month grouping)</label>
+                                    <select id="bkImportDateColumn" class="form-select"></select>
+                                </div>
+                            </div>
+                        </details>
                     </div>
 
                     <!-- Step 2: preview which rows will be imported -->
@@ -2422,10 +2429,12 @@ function assetUrl(string $path): string
                             <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink:0;"><path d="M10.3 4.3 2.6 18a2 2 0 0 0 1.7 3h15.4a2 2 0 0 0 1.7-3L13.7 4.3a2 2 0 0 0-3.4 0z"/><path d="M12 9.5v4"/><path d="M12 17h.01"/></svg>
                             <span id="bkImportDupWarningText">Possible duplicates found. Rows highlighted below look like they might already be in the table.</span>
                         </div>
-                        <div class="form-group">
-                            <label>Columns to import (click to include/exclude)</label>
-                            <div class="bk-preview-columns" id="bkImportPreviewColumns"></div>
-                        </div>
+                        <details class="import-instructions bk-import-fields" id="bkImportPreviewFields">
+                            <summary><span class="bk-import-fields-sum" id="bkImportPreviewFieldsSummary"></span><span class="bk-import-fields-act">Change</span></summary>
+                            <div class="bk-import-fields-body">
+                                <div class="bk-preview-columns" id="bkImportPreviewColumns"></div>
+                            </div>
+                        </details>
                         <div class="bk-import-preview-toolbar">
                             <label class="bk-import-preview-selectall">
                                 <input type="checkbox" id="bkImportPreviewSelectAll" checked>
