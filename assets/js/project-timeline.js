@@ -13,7 +13,7 @@
  * by the switch in the header (kept in this browser). How it is drawn says
  * how sure the work is:
  *   In progress   solid - the work that runs now
- *   Proposal, Negotiation, Lead   hatched with a dashed edge - not yet won
+ *   Proposal, Negotiation, Lead   hatched - not yet won
  * A project without an End runs on for three months and fades out.
  *
  * window.CRMTimeline:

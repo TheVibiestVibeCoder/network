@@ -15779,7 +15779,7 @@ button.fin-sc-dot:focus-visible {
    toolbar (project-timeline.js). The bar carries the name, stage and
    product; its colour is the stage's or the product's (the switch in the
    header). How it is drawn says how sure the work is: solid while it runs,
-   hatched with a dashed edge while it is not yet won. Under every sheet,
+   hatched while it is not yet won. Under every sheet,
    so a project opened from it comes up on top.
    ========================================================================== */
 
@@ -15921,12 +15921,11 @@ button.fin-sc-dot:focus-visible {
     box-shadow: 0 1px 3px color-mix(in srgb, var(--tone) 35%, transparent);
 }
 
-/* Not yet won (Proposal, Negotiation, Lead): hatched, a dashed edge. */
+/* Not yet won (Proposal, Negotiation, Lead): hatched. */
 .ptl-bar.is-pending .ptl-fill {
     background: repeating-linear-gradient(135deg,
         color-mix(in srgb, var(--tone) 26%, var(--c-surface)) 0 4px,
         color-mix(in srgb, var(--tone) 8%, var(--c-surface)) 4px 9px);
-    border: 1.5px dashed color-mix(in srgb, var(--tone) 90%, var(--c-ink-3));
 }
 
 .ptl-bar.is-pending .ptl-text { text-shadow: 0 0 3px var(--c-surface), 0 0 1px var(--c-surface); }
@@ -15935,7 +15934,6 @@ button.fin-sc-dot:focus-visible {
 .ptl-bar.is-open-end .ptl-fill {
     border-top-right-radius: 0;
     border-bottom-right-radius: 0;
-    border-right: 0;
     -webkit-mask-image: linear-gradient(to right, #000 45%, transparent);
     mask-image: linear-gradient(to right, #000 45%, transparent);
 }
