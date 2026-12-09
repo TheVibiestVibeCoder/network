@@ -29,6 +29,7 @@ if (!defined('APP_ROOT')) {
 
 require_once APP_ROOT . '/includes/CalendarIcs.php';
 require_once APP_ROOT . '/includes/CalendarTypes.php';
+require_once APP_ROOT . '/includes/CalendarInvitations.php';
 require_once APP_ROOT . '/includes/CalendarSettings.php';
 
 final class CalendarView
@@ -543,7 +544,8 @@ final class CalendarView
             'masked'      => false,
             'title'       => $main['summary'] ?: '(No title)',
             'location'    => $main['location'],
-            'description' => $main['description'],
+            // Without the guest list the CRM keeps at the end for the phone.
+            'description' => CalendarInvitations::stripNote($main['description']),
             'video_url'   => CalendarIcs::videoLink($main['location'], $main['url'], $main['description']),
             'people'      => $people,
             'owners'      => $owners,

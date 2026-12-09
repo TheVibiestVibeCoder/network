@@ -26,8 +26,11 @@
  *     (CalendarTypes); changing just that never touches the server.
  *   - In a series: the whole series, or one occurrence.
  *
- * Guests from outside the team (phase 4) are not invited from here; those a
- * phone put into an appointment stay in it untouched.
+ * Guests from outside the team (phase 4) are invited from here, kept in the
+ * CRM only (CalendarInvitations): the sheet sends their list ("guests"),
+ * the mail goes out once the person confirms (sendInvitations), and the
+ * appointment's notes end with them and their answers for the phone.
+ * Guests a phone put into an appointment as ATTENDEE stay in it untouched.
  */
 
 // ---------------------------------------------------------------------------
@@ -45,6 +48,7 @@ require_once APP_ROOT . '/includes/CalendarCopies.php';
 require_once APP_ROOT . '/includes/CalendarIcsWriter.php';
 require_once APP_ROOT . '/includes/CalendarLinks.php';
 require_once APP_ROOT . '/includes/CalendarTypes.php';
+require_once APP_ROOT . '/includes/CalendarInvitations.php';
 
 /** Somebody else changed or deleted the appointment while it was being edited. */
 final class CalendarConflict extends RuntimeException
@@ -183,7 +187,8 @@ final class CalendarEvents
             'end'             => $end,
             'past'            => $past,
             'location'        => $instance['location'],
-            'description'     => $instance['description'],
+            // Without the guest list the CRM keeps at the end for the phone.
+            'description'     => CalendarInvitations::stripNote($instance['description']),
             'url'             => $instance['url'],
             'type'            => CalendarTypes::of($uid),
             // Its own buffer, null on a side that takes the working hours'.
@@ -208,6 +213,8 @@ final class CalendarEvents
             'can'             => $can,
             'links'           => CalendarLinks::forEvent($uid),
             'suggestions'     => CalendarLinks::suggestions(array_column($guests, 'email'), $uid),
+            // Guests invited from the CRM, their answers, and what mail is due.
+            'external'        => CalendarInvitations::forSheet($uid, $original !== null ? (string) $original['ics'] : null),
         ];
     }
 
@@ -330,6 +337,9 @@ final class CalendarEvents
             $source = $this->targetCalendar($organizer, $team, $work);
         }
         $type = CalendarTypes::valid($input['type'] ?? null);
+        // Checked before anything is written; kept as sent for setGuests.
+        $guests = (array) ($input['guests'] ?? []);
+        CalendarInvitations::clean($guests);
         $bufferBefore = CalendarBuffers::valid($input['buffer_before'] ?? null);
         $bufferAfter = CalendarBuffers::valid($input['buffer_after'] ?? null);
 
@@ -363,6 +373,10 @@ final class CalendarEvents
         if ($bufferBefore !== null || $bufferAfter !== null) {
             CalendarBuffers::set($uid, $bufferBefore, $bufferAfter, $viewer['user_id']);
         }
+        if ($guests) {
+            CalendarInvitations::setGuests($uid, $guests, $viewer['user_id']);
+            $warnings = array_merge($warnings, $this->refreshGuestNote($uid));
+        }
 
         foreach ((array) ($input['links'] ?? []) as $link) {
             if (is_array($link) && isset($link['type'], $link['target_id'])) {
@@ -373,7 +387,17 @@ final class CalendarEvents
                 }
             }
         }
-        return ['uid' => $uid, 'occurrence' => $this->firstOccurrence($uid), 'warnings' => $warnings];
+        return ['uid' => $uid, 'occurrence' => $this->firstOccurrence($uid), 'warnings' => $warnings, 'invitations' => $this->dueFor($uid)];
+    }
+
+    /** The mail due to guests now (none, when nobody is invited from outside). */
+    private function dueFor(string $uid): array
+    {
+        if (!CalendarInvitations::hasAny($uid)) {
+            return [];
+        }
+        $original = $this->original($this->rows($uid));
+        return CalendarInvitations::forSheet($uid, $original !== null ? (string) $original['ics'] : null)['pending'];
     }
 
     /**
@@ -392,21 +416,31 @@ final class CalendarEvents
         $setBuffer = array_key_exists('buffer_before', $input) || array_key_exists('buffer_after', $input);
         $bufferBefore = $setBuffer ? CalendarBuffers::valid($input['buffer_before'] ?? null) : null;
         $bufferAfter = $setBuffer ? CalendarBuffers::valid($input['buffer_after'] ?? null) : null;
+        $setGuests = array_key_exists('guests', $input);
+        $guests = $setGuests ? (array) $input['guests'] : [];
+        CalendarInvitations::clean($guests);
         $fromPrivate = $source['kind'] === 'private';
         $currentKey = self::calendarKey($organizer, (string) $source['kind']);
         $newKey = strtolower(trim((string) ($input['organizer'] ?? '')));
         $moving = $newKey !== '' && $newKey !== $currentKey;
         $toPrivate = $moving ? strncmp($newKey, 'private:', 8) === 0 : $fromPrivate;
         $newOrganizer = $moving ? ($toPrivate ? substr($newKey, 8) : $newKey) : $organizer;
-        if (!$moving && !array_diff(array_keys($input), ['base', 'type', 'organizer', 'buffer_before', 'buffer_after'])) {
-            // Only the type or the buffer: the CRM's, nothing goes to the server.
+        if (!$moving && !array_diff(array_keys($input), ['base', 'type', 'organizer', 'buffer_before', 'buffer_after', 'guests'])) {
+            // Only the type, the buffer or the guests: the CRM's - only the
+            // guest list in the notes goes to the server.
             if ($setType) {
                 CalendarTypes::set($uid, $type, $viewer['user_id']);
             }
             if ($setBuffer) {
                 CalendarBuffers::set($uid, $bufferBefore, $bufferAfter, $viewer['user_id']);
             }
-            return ['uid' => $uid, 'occurrence' => $occurrence, 'warnings' => []];
+            $warnings = [];
+            if ($setGuests) {
+                $this->current($original, $source, $input['base'] ?? null);
+                CalendarInvitations::setGuests($uid, $guests, $viewer['user_id']);
+                $warnings = $this->refreshGuestNote($uid);
+            }
+            return ['uid' => $uid, 'occurrence' => $occurrence, 'warnings' => $warnings, 'invitations' => $this->dueFor($uid)];
         }
         $target = null;
         if ($moving) {
@@ -515,7 +549,14 @@ final class CalendarEvents
         if ($setBuffer) {
             CalendarBuffers::set($uid, $bufferBefore, $bufferAfter, $viewer['user_id']);
         }
-        return ['uid' => $uid, 'occurrence' => $occurrence, 'warnings' => $warnings];
+        if ($setGuests) {
+            CalendarInvitations::setGuests($uid, $guests, $viewer['user_id']);
+        }
+        // The notes may have been rewritten without the guest list: it goes back on.
+        if (CalendarInvitations::hasAny($uid)) {
+            $warnings = array_merge($warnings, $this->refreshGuestNote($uid));
+        }
+        return ['uid' => $uid, 'occurrence' => $occurrence, 'warnings' => $warnings, 'invitations' => $this->dueFor($uid)];
     }
 
     /**
@@ -595,7 +636,7 @@ final class CalendarEvents
      *
      * @return array{uid: string, cancelled: string, warnings: list<string>}
      */
-    public function cancel(string $uid, ?string $occurrence, string $scope, ?string $base, array $viewer): array
+    public function cancel(string $uid, ?string $occurrence, string $scope, ?string $base, array $viewer, bool $notifyGuests = false): array
     {
         [$original, $source, $organizer] = $this->editable($uid, $viewer);
         $fresh = $this->current($original, $source, $base);
@@ -604,7 +645,22 @@ final class CalendarEvents
             $ics = CalendarIcsWriter::removeOccurrence($this->copies->mergeAnswers($uid, $fresh, $organizer), $occurrence);
             $this->write($source, (string) $original['href'], $ics);
             $warnings = $this->copies->push($uid, $ics, $organizer, (string) $original['href']);
-            return ['uid' => $uid, 'cancelled' => 'occurrence', 'warnings' => $warnings];
+            // The guests' copy of the series is now out of date: the sheet offers the update.
+            return ['uid' => $uid, 'cancelled' => 'occurrence', 'warnings' => $warnings, 'invitations' => $this->dueFor($uid)];
+        }
+
+        // Guests who had the invitation hear that it is off - when asked to.
+        $notified = [];
+        $guestWarnings = [];
+        if (CalendarInvitations::hasAny($uid)) {
+            if ($notifyGuests) {
+                $result = CalendarInvitations::cancelAll($uid, $fresh, $this->organizerOf($organizer), $this->actor($viewer));
+                $notified = $result['sent'];
+                foreach ($result['failed'] as $failure) {
+                    $guestWarnings[] = 'The cancellation could not be sent to ' . $failure['email'] . '.';
+                }
+            }
+            CalendarInvitations::removeForEvent($uid);
         }
 
         $this->store->delete((string) $original['href']);
@@ -613,7 +669,98 @@ final class CalendarEvents
         CalendarLinks::removeForEvent($uid);
         CalendarTypes::remove($uid);
         CalendarBuffers::remove($uid);
-        return ['uid' => $uid, 'cancelled' => 'series', 'warnings' => $warnings];
+        return ['uid' => $uid, 'cancelled' => 'series', 'warnings' => array_merge($guestWarnings, $warnings), 'guests_notified' => $notified];
+    }
+
+    // =========================================================================
+    // Guests from outside the team
+    // =========================================================================
+
+    /**
+     * Sends what is due to the guests - invitations, the changed version,
+     * cancellations for those taken off - once the person confirmed it.
+     *
+     * @return array{sent: list<string>, failed: list<array{email: string, error: string}>, warnings: list<string>}
+     */
+    public function sendInvitations(string $uid, array $viewer): array
+    {
+        [$original, $source, $organizer] = $this->editable($uid, $viewer);
+        $fresh = $this->current($original, $source, null);
+        $result = CalendarInvitations::sendDue($uid, $fresh, $this->organizerOf($organizer), $this->actor($viewer));
+        // "noch nicht eingeladen" becomes "eingeladen" in the notes.
+        $result['warnings'] = $this->refreshGuestNote($uid);
+        return $result;
+    }
+
+    /** The mail a guest would get now: {subject, html}. */
+    public function invitationPreview(string $uid, string $email, array $viewer): array
+    {
+        [$original, $source, $organizer] = $this->editable($uid, $viewer);
+        $fresh = $this->current($original, $source, null);
+        return CalendarInvitations::preview($uid, $fresh, $this->organizerOf($organizer), $email);
+    }
+
+    /**
+     * Writes the guest list and their answers at the end of the
+     * appointment's notes, so the organizer sees them on the phone; the
+     * copies follow. Nothing is written when it says that already.
+     *
+     * @return list<string> warnings
+     */
+    public function refreshGuestNote(string $uid): array
+    {
+        $original = $this->original($this->rows($uid));
+        if ($original === null || (int) $original['writable'] !== 1) {
+            return [];
+        }
+        try {
+            [$source, $organizer] = $this->writableSource($original);
+            $fresh = $this->current($original, $source, null);
+        } catch (Throwable $e) {
+            return [];
+        }
+        $master = null;
+        $vcal = Sabre\VObject\Reader::read($fresh, Sabre\VObject\Reader::OPTION_FORGIVING);
+        foreach ($vcal->select('VEVENT') as $event) {
+            if (!isset($event->{'RECURRENCE-ID'})) {
+                $master = $event;
+                break;
+            }
+        }
+        if ($master === null) {
+            return [];
+        }
+        $now = isset($master->DESCRIPTION) ? (string) $master->DESCRIPTION : null;
+        $wanted = CalendarInvitations::withNote($now, CalendarInvitations::guests($uid));
+        if (($now === null || trim($now) === '' ? null : rtrim($now)) === $wanted) {
+            return [];
+        }
+        $ics = CalendarIcsWriter::update($fresh, ['description' => $wanted], null);
+        $this->write($source, (string) $original['href'], $ics);
+        return $source['kind'] === 'private' ? [] : $this->copies->push($uid, $ics, $organizer, (string) $original['href']);
+    }
+
+    /** The organizer as the mail names them: {email, name}. */
+    private function organizerOf(string $email): array
+    {
+        $stmt = $this->db->prepare("
+            SELECT COALESCE(NULLIF(u.name, ''), p.name) FROM calendar_people p LEFT JOIN users u ON u.id = p.user_id WHERE p.email = :email
+        ");
+        $stmt->execute(['email' => $email]);
+        $name = $stmt->fetchColumn();
+        return ['email' => $email, 'name' => is_string($name) && $name !== '' ? $name : $email];
+    }
+
+    /** Who is sending, for the log: {id, name}. */
+    private function actor(array $viewer): array
+    {
+        $name = null;
+        if (!empty($viewer['user_id'])) {
+            $stmt = $this->db->prepare("SELECT name FROM users WHERE id = :id");
+            $stmt->execute(['id' => $viewer['user_id']]);
+            $name = $stmt->fetchColumn() ?: null;
+        }
+        return ['id' => $viewer['user_id'] ?? null, 'name' => $name];
     }
 
     /**

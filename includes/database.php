@@ -1021,6 +1021,56 @@ class Database
             )
         ");
 
+        // Guests from outside the team (phase 4): kept in the CRM only, never
+        // as ATTENDEE on the calendar server (CalendarInvitations). One row
+        // per guest and appointment; the token is the plus address their
+        // answer comes back to. sent_hash: the version of the appointment
+        // they last got (null: not invited yet).
+        $db->exec("
+            CREATE TABLE IF NOT EXISTS external_invitations (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                uid VARCHAR(512) NOT NULL,
+                email VARCHAR(254) NOT NULL,
+                name VARCHAR(120),
+                partstat VARCHAR(16) NOT NULL DEFAULT 'NEEDS-ACTION',
+                token VARCHAR(64) NOT NULL UNIQUE,
+                sent_hash VARCHAR(64),
+                sent_sequence INTEGER,
+                sent_at DATETIME,
+                sent_by INTEGER,
+                sent_by_name VARCHAR(255),
+                removed INTEGER NOT NULL DEFAULT 0,
+                cancel_sent INTEGER NOT NULL DEFAULT 0,
+                replied_at DATETIME,
+                comment TEXT,
+                created_by INTEGER,
+                created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+                updated_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+                UNIQUE (uid, email)
+            )
+        ");
+        $db->exec("CREATE INDEX IF NOT EXISTS idx_external_invitations_uid ON external_invitations(uid)");
+        // The SEQUENCE the guests' mails carry, one more whenever the appointment changed.
+        $db->exec("
+            CREATE TABLE IF NOT EXISTS external_invitation_events (
+                uid VARCHAR(512) PRIMARY KEY,
+                sequence INTEGER NOT NULL DEFAULT 0,
+                hash VARCHAR(64)
+            )
+        ");
+        // Who sent what to whom, and the answers that came back.
+        $db->exec("
+            CREATE TABLE IF NOT EXISTS external_invitation_log (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                uid VARCHAR(512) NOT NULL,
+                email VARCHAR(254) NOT NULL,
+                action VARCHAR(40) NOT NULL,
+                user_id INTEGER,
+                user_name VARCHAR(255),
+                created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+            )
+        ");
+
         // "Busy" was a second way of hiding a calendar, the same as Private
         // but for its label. Only Private is left.
         $db->exec("UPDATE calendar_sources SET visibility = 'private' WHERE visibility NOT IN ('details', 'private')");

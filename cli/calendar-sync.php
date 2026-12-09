@@ -12,6 +12,10 @@
  * rely on timers inside the app: this script is the regular path, opening the
  * calendar only adds a sync on top (includes/CalendarSync.php).
  *
+ * After the sync, the shared account's mailbox: answers from guests invited
+ * from the CRM (CalendarInvitations, phase 4) are read and filed, and the
+ * guest list in those appointments' notes follows.
+ *
  * Exit codes: 0 done or skipped (another run holds the lock), 1 not
  * configured, 2 finished with errors. Output is counts only.
  */
@@ -25,6 +29,8 @@ define('APP_ROOT', dirname(__DIR__));
 require_once APP_ROOT . '/config/config.php';
 require_once APP_ROOT . '/includes/database.php';
 require_once APP_ROOT . '/includes/CalendarSync.php';
+require_once APP_ROOT . '/includes/CalendarEvents.php';
+require_once APP_ROOT . '/includes/CalendarInvitations.php';
 
 $options = array_slice($argv, 1);
 $quiet = in_array('--quiet', $options, true);
@@ -49,6 +55,30 @@ if ($stats === null) {
     exit(0);
 }
 
+// Answers from guests: read, set, and shown in the appointment's notes.
+$replyErrors = 0;
+if (SmtpMailSender::configured()) {
+    try {
+        $mail = CalendarInvitations::processMailbox();
+        $events = null;
+        foreach (array_unique(array_column($mail['answers'], 'uid')) as $uid) {
+            try {
+                $events = $events ?? CalendarEvents::fromConfig();
+                $events->refreshGuestNote($uid);
+            } catch (Throwable $e) {
+                $replyErrors++;
+                fwrite(STDERR, 'Guest answers: updating an appointment failed: ' . $e->getMessage() . "\n");
+            }
+        }
+        if (!$quiet || $mail['answers']) {
+            printf("Guest answers: %d new mails, %d answers\n", $mail['read'], count($mail['answers']));
+        }
+    } catch (Throwable $e) {
+        $replyErrors++;
+        fwrite(STDERR, 'Guest answers: reading the mailbox failed: ' . $e->getMessage() . "\n");
+    }
+}
+
 if (!$quiet || $stats['errors'] > 0) {
     printf(
         "Calendar sync: %d calendars, %d checked, %d downloaded, %d changed, %d removed, %d new calendars, %d copies written, %d errors (%.1fs)\n",
@@ -56,4 +86,4 @@ if (!$quiet || $stats['errors'] > 0) {
         $stats['copies'], $stats['errors'], microtime(true) - $started
     );
 }
-exit($stats['errors'] > 0 ? 2 : 0);
+exit($stats['errors'] > 0 || $replyErrors > 0 ? 2 : 0);

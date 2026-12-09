@@ -130,7 +130,14 @@ try {
         case 'PATCH event':
         case 'DELETE event':
         case 'POST respond':
+        case 'POST invitations_send':
             handleEventWrite($method . ' ' . $action, $viewer);
+            break;
+        case 'GET invitation_preview':
+            calendarRespond(200, ['success' => true, 'data' => CalendarEvents::fromConfig()->invitationPreview(calendarUid(), (string) ($_GET['email'] ?? ''), $viewer)]);
+            break;
+        case 'GET guest_suggest':
+            calendarRespond(200, ['success' => true, 'data' => CalendarInvitations::suggest(mb_substr((string) ($_GET['q'] ?? ''), 0, 100))]);
             break;
         case 'POST link':
             $input = calendarInput();
@@ -361,7 +368,7 @@ function calendarRespond(int $status, array $payload): void
  */
 function handleEventWrite(string $route, array $viewer): void
 {
-    $input = $route === 'DELETE event' ? [] : calendarInput();
+    $input = in_array($route, ['DELETE event', 'POST invitations_send'], true) ? [] : calendarInput();
     if (session_status() === PHP_SESSION_ACTIVE) {
         session_write_close();
     }
@@ -380,7 +387,11 @@ function handleEventWrite(string $route, array $viewer): void
             case 'DELETE event':
                 $scope = ($_GET['scope'] ?? 'series') === 'occurrence' ? 'occurrence' : 'series';
                 $base = isset($_GET['base']) ? (string) $_GET['base'] : null;
-                calendarRespond(200, ['success' => true, 'data' => $events->cancel($uid, $occurrence, $scope, $base, $viewer)]);
+                $notify = ($_GET['notify'] ?? '') === '1';
+                calendarRespond(200, ['success' => true, 'data' => $events->cancel($uid, $occurrence, $scope, $base, $viewer, $notify)]);
+                break;
+            case 'POST invitations_send':
+                calendarRespond(200, ['success' => true, 'data' => $events->sendInvitations($uid, $viewer)]);
                 break;
             case 'POST respond':
                 calendarRespond(200, ['success' => true, 'data' => $events->respond($uid, (string) ($input['answer'] ?? ''), $viewer)]);

@@ -1197,6 +1197,9 @@
         sheet.conflict = null;
         sheet.pendingLinks = [];
         sheet.picker = { open: false, query: '', results: [], seq: 0, timer: null };
+        // Guests from outside: suggestions while typing, and whether a cancellation tells them.
+        sheet.guestSuggest = { query: '', results: [], seq: 0, timer: null };
+        sheet.notifyGuests = true;
         sheet.clashes = {};
         sheet.clashKey = '';
         sheet.clashSeq = (sheet.clashSeq || 0) + 1;
@@ -1252,6 +1255,8 @@
             if (opts.edit && data.can.edit) {
                 startEdit();
             } else {
+                // Just saved, with mail due to guests: ask right away.
+                if (opts.askInvite && data.can.edit && data.external && data.external.pending.length) sheet.confirm = 'invite';
                 renderSheet();
             }
         } catch (e) {
@@ -1305,6 +1310,7 @@
             type: p.type || '',
             // '' takes the working hours' buffer; a number of minutes is the appointment's own.
             buffer_before: '', buffer_after: '',
+            guests: [],
         };
         sheet.pendingLinks = (p.links || []).slice();
         renderSheet();
@@ -1331,6 +1337,7 @@
             type: d.type || '',
             buffer_before: d.buffer_before === null || d.buffer_before === undefined ? '' : String(d.buffer_before),
             buffer_after: d.buffer_after === null || d.buffer_after === undefined ? '' : String(d.buffer_after),
+            guests: ((d.external && d.external.guests) || []).map(g => ({ email: g.email, name: g.name || '' })),
         };
         sheet.mode = 'edit';
         sheet.confirm = null;
@@ -1469,9 +1476,14 @@
         if (d.video_url) {
             facts.push(iconFact('video', 'Video call', `<a class="btn btn-primary btn-small esheet-join" href="${esc(d.video_url)}" target="_blank" rel="noopener noreferrer">Join video call</a>`));
         }
-        const people = d.attendees.map(a => personRow(a, person(a.email))).concat(d.guests.map(g => personRow(g, null)));
-        facts.push(iconFact('people', 'Who', `<ul class="esheet-people">${people.join('')}</ul>
-            ${d.guests.length && d.can.edit ? '<p class="esheet-note">Outside guests don\'t hear about changes made here.</p>' : ''}`));
+        const ext = (d.external && d.external.guests) || [];
+        const people = d.attendees.map(a => personRow(a, person(a.email))).concat(d.guests.map(g => personRow(g, null)), ext.map(guestRow));
+        const due = d.can.edit && sheet.confirm !== 'invite' && d.external && d.external.pending.length
+            ? `<div class="esheet-invite-due"><span>${esc(dueText(d.external.pending))}</span>
+                <button type="button" class="btn btn-secondary btn-small" data-esheet="invite-preview">Preview</button>
+                <button type="button" class="btn btn-primary btn-small" data-esheet="invite-send"${sheet.busy ? ' disabled' : ''}>Send</button></div>` : '';
+        facts.push(iconFact('people', 'Who', `<ul class="esheet-people">${people.join('')}</ul>${due}
+            ${d.guests.length && d.can.edit ? '<p class="esheet-note">Guests a phone invited don\'t hear about changes made here.</p>' : ''}`));
         if (d.description) facts.push(iconFact('notes', 'Notes', `<div class="esheet-desc">${linkify(d.description)}</div>`));
         facts.push(iconFact('calendar', 'Calendar', esc(d.calendar.name)));
         if (d.reminder !== null || d.reminder_custom) facts.push(iconFact('reminder', 'Reminder', esc(reminderText(d))));
@@ -1482,6 +1494,17 @@
         }
         parts.push(linksHtml(d.links, d.suggestions, d.can.link));
         return parts.join('');
+    }
+
+    /** A guest invited from the CRM: their answer, or where their mail stands. */
+    function guestRow(g) {
+        const label = g.mail === 'unsent' ? ['is-open', 'Not invited yet'] : (ANSWER_LABELS[g.answer] || ANSWER_LABELS['NEEDS-ACTION']);
+        const name = g.name || g.email;
+        const note = g.mail === 'outdated' ? ' <span class="esheet-you">change not sent</span>' : '';
+        return `<li class="esheet-person">${`<span class="tcal-face tcal-face--guest">${esc(name.slice(0, 1).toUpperCase())}</span>`}
+                <span class="esheet-person-name" title="${esc(g.email)}${g.comment ? '\n' + esc(g.comment) : ''}">${esc(name)} <span class="esheet-you">guest</span>${note}</span>
+                <span class="tcal-status ${label[0]}">${esc(label[1])}</span>
+            </li>`;
     }
 
     function personRow(entry, p) {
@@ -1600,6 +1623,11 @@
                     <input type="checkbox" data-ef-person="${esc(p.email)}"${f.attendees.has(p.email) ? ' checked' : ''}>${face(p)}<span>${esc(p.name)}</span></label>`).join('')
                     : '<span class="esheet-empty">Nobody else in the team has a calendar here yet.</span>'}
             </div><div class="esheet-clashes" data-esheet-clashes aria-live="polite"></div></div>`);
+        rows.push(`<div class="esheet-field esheet-guest-field"><span>Guests from outside</span>
+                <div class="esheet-guests" data-esheet-guests>${guestChips(f.guests)}<input type="text" class="esheet-guest-input" data-ef-guest
+                    placeholder="${f.guests.length ? 'Add another' : 'Name or email address'}" autocomplete="off" aria-label="Add a guest by name or email address"></div>
+                <div class="esheet-guest-suggest" data-esheet-guest-suggest hidden></div>
+            </div>`);
         rows.push(`<div class="esheet-field"><span>Type</span><div class="esheet-types" role="group" aria-label="Type">
                 ${TYPES.map(([key, label]) => `<button type="button" class="esheet-type${f.type === key ? ' is-on' : ''}" data-ef-type="${key}" aria-pressed="${f.type === key}">${typeIcon(key, 15)}<span>${label}</span></button>`).join('')}
             </div></div>`);
@@ -1660,14 +1688,26 @@
         }
         const d = sheet.data;
         if (!d || !d.can) return '';
-        const shared = d.attendees.length > 1;
+        const shared = d.attendees.length > 1 || invitedGuests(d).length > 0;
+        if (sheet.confirm === 'invite' && d.external && d.external.pending.length) {
+            return `<span class="esheet-confirm">${esc(pendingText(d.external.pending))}</span>
+                <button type="button" class="btn btn-secondary" data-esheet="invite-preview"${off}>Preview</button>
+                <button type="button" class="btn btn-secondary" data-esheet="back"${off}>Not now</button>
+                <button type="button" class="btn btn-primary" data-esheet="invite-send"${off}>${sheet.busy ? 'Sending…' : 'Send'}</button>`;
+        }
+        // Guests who had the invitation can be told that it is off.
+        const told = invitedGuests(d);
+        const notify = told.length ? `<label class="esheet-notify"><input type="checkbox" data-esheet-notify${sheet.notifyGuests ? ' checked' : ''}>
+                Tell ${esc(told.length === 1 ? (told[0].name || told[0].email) : told.length + ' guests')}</label>` : '';
         if (sheet.confirm === 'cancel') {
             return `<span class="esheet-confirm">${shared ? 'Cancel it for everyone? It disappears from every calendar.' : 'Delete this appointment?'}</span>
+                ${notify}
                 <button type="button" class="btn btn-secondary" data-esheet="back"${off}>Back</button>
                 <button type="button" class="btn btn-danger" data-esheet="cancel-series"${off}>${shared ? 'Cancel for everyone' : 'Delete'}</button>`;
         }
         if (sheet.confirm === 'cancel-scope') {
             return `<span class="esheet-confirm">Cancel only this one, or the whole series${shared ? ' for everyone' : ''}?</span>
+                ${notify}
                 <button type="button" class="btn btn-secondary" data-esheet="back"${off}>Back</button>
                 <button type="button" class="btn btn-secondary" data-esheet="cancel-occurrence"${off}>Only this one</button>
                 <button type="button" class="btn btn-danger" data-esheet="cancel-series-all"${off}>The whole series</button>`;
@@ -1693,6 +1733,7 @@
             type: f.type || null,
             buffer_before: f.all_day || f.buffer_before === '' ? null : Number(f.buffer_before),
             buffer_after: f.all_day || f.buffer_after === '' ? null : Number(f.buffer_after),
+            guests: f.guests.map(g => ({ email: g.email, name: g.name || null })),
         };
     }
 
@@ -1815,6 +1856,9 @@
             body.attendees = isPrivateKey(f.organizer) ? [] : Array.from(f.attendees);
         }
         if ((f.type || null) !== (d.type || null)) body.type = f.type || null;
+        const guestsWere = ((d.external && d.external.guests) || []).map(g => g.email + '|' + (g.name || '')).join(',');
+        const guestsNow = f.guests.map(g => g.email + '|' + (g.name || '')).join(',');
+        if (guestsWere !== guestsNow) body.guests = f.guests.map(g => ({ email: g.email, name: g.name || null }));
         // Both sides together, as the server keeps them.
         const ownBefore = f.buffer_before === '' ? null : Number(f.buffer_before);
         const ownAfter = f.buffer_after === '' ? null : Number(f.buffer_after);
@@ -1886,7 +1930,7 @@
             submit(() => api({ action: 'appointment' }, { method: 'POST', body: JSON.stringify(body) }), result => {
                 warnings(result.warnings, 'Appointment created.');
                 afterChange();
-                openEvent(result.uid, result.occurrence);
+                openEvent(result.uid, result.occurrence, { askInvite: (result.invitations || []).length > 0 });
             });
             return;
         }
@@ -1899,7 +1943,8 @@
         const d = sheet.data;
         if (d.series && !scope) {
             // The type, the people and the calendar belong to the whole series.
-            if (body.attendees || 'repeat' in body || body.organizer || Object.keys(body).every(key => key === 'type')) {
+            if (body.attendees || 'repeat' in body || body.organizer
+                || Object.keys(body).every(key => ['type', 'guests', 'buffer_before', 'buffer_after'].includes(key))) {
                 scope = 'series';
             } else {
                 sheet.confirm = 'save-scope';
@@ -1916,21 +1961,184 @@
             warnings(result.warnings, 'Saved.');
             afterChange();
             // Moving a whole series moves the occurrence too: show the calendar.
-            if (d.series && scope === 'series' && 'start' in body) {
+            const askInvite = (result.invitations || []).length > 0;
+            if (d.series && scope === 'series' && 'start' in body && !askInvite) {
                 closeSheet();
             } else {
-                openEvent(d.uid, d.occurrence);
+                openEvent(d.uid, d.occurrence, { askInvite });
             }
         }, { action: 'update', body, scope });
     }
 
     function cancelEvent(scope, base) {
         const d = sheet.data;
-        submit(() => api({ action: 'appointment', uid: d.uid, occurrence: d.occurrence || '', scope, base: base || d.base }, { method: 'DELETE' }), result => {
-            warnings(result.warnings, result.cancelled === 'occurrence' ? 'This one is cancelled.' : (d.attendees.length > 1 ? 'Cancelled for everyone.' : 'Deleted.'));
+        const notify = scope === 'series' && invitedGuests(d).length && sheet.notifyGuests ? '1' : '';
+        submit(() => api({ action: 'appointment', uid: d.uid, occurrence: d.occurrence || '', scope, base: base || d.base, notify }, { method: 'DELETE' }), result => {
+            const told = (result.guests_notified || []).length;
+            warnings(result.warnings, result.cancelled === 'occurrence' ? 'This one is cancelled.'
+                : (d.attendees.length > 1 ? 'Cancelled for everyone.' : 'Deleted.') + (told ? ` ${told === 1 ? 'The guest was' : told + ' guests were'} told.` : ''));
             afterChange();
-            closeSheet();
+            // One of a series gone: the guests' copy is out of date - offer the update.
+            if (result.cancelled === 'occurrence' && (result.invitations || []).length) {
+                openEvent(d.uid, null, { askInvite: true });
+            } else {
+                closeSheet();
+            }
         }, { action: 'cancel', body: null, scope });
+    }
+
+    // ---- Guests from outside the team ---------------------------------------
+    // Kept in the CRM, invited by mail once the person says so
+    // (CalendarInvitations); their answers come back by themselves.
+
+    /** Guests who have had an invitation (a cancellation would reach them). */
+    function invitedGuests(d) {
+        return ((d && d.external && d.external.guests) || []).filter(g => g.mail !== 'unsent');
+    }
+
+    const MAIL_WORDS = { invite: ['invitation', 'invitations'], update: ['update', 'updates'], cancel: ['cancellation', 'cancellations'] };
+
+    /** "2 invitations and 1 update" */
+    function mailCounts(list) {
+        const parts = ['invite', 'update', 'cancel'].map(kind => {
+            const n = list.filter(x => x.kind === kind).length;
+            return n ? `${n} ${MAIL_WORDS[kind][n === 1 ? 0 : 1]}` : '';
+        }).filter(Boolean);
+        return parts.length > 1 ? parts.slice(0, -1).join(', ') + ' and ' + parts[parts.length - 1] : parts[0];
+    }
+
+    /** "Send the invitation to Anna Muster?", "Send 2 invitations and 1 cancellation?" */
+    function pendingText(list) {
+        if (list.length === 1) return `Send the ${MAIL_WORDS[list[0].kind][0]} to ${list[0].name || list[0].email}?`;
+        return `Send ${mailCounts(list)}?`;
+    }
+
+    /** "Invitation to Anna Muster not sent yet", "2 invitations and 1 update not sent yet" */
+    function dueText(list) {
+        if (list.length === 1) {
+            const word = MAIL_WORDS[list[0].kind][0];
+            return `${word[0].toUpperCase() + word.slice(1)} to ${list[0].name || list[0].email} not sent yet`;
+        }
+        return `${mailCounts(list)} not sent yet`;
+    }
+
+    function sendInvites() {
+        const d = sheet.data;
+        sheet.confirm = null;
+        submit(() => api({ action: 'invitations_send', uid: d.uid }, { method: 'POST' }), result => {
+            const failed = (result.failed || []).map(x => x.email);
+            if (failed.length) {
+                toast(`Could not send to ${failed.join(', ')}. Try again in a moment.`, true);
+            } else {
+                warnings(result.warnings, result.sent.length === 1 ? 'Sent.' : `${result.sent.length} mails sent.`);
+            }
+            afterChange();
+            openEvent(d.uid, d.occurrence);
+        });
+    }
+
+    /** The mail as the first guest due would get it, in a window of its own. */
+    async function previewInvite() {
+        const d = sheet.data;
+        const first = d && d.external && d.external.pending[0];
+        if (!first) return;
+        try {
+            const mail = await api({ action: 'invitation_preview', uid: d.uid, email: first.email });
+            const el = document.createElement('div');
+            el.className = 'modal tcal-mail-preview active';
+            el.innerHTML = `<div class="modal-backdrop" data-close></div>
+                <div class="modal-content modal-large" role="dialog" aria-modal="true" aria-label="The mail to ${esc(first.name || first.email)}">
+                    <div class="modal-header"><div><h2>${esc(mail.subject)}</h2><p class="tcal-mail-to">To ${esc(first.name ? first.name + ' <' + first.email + '>' : first.email)}</p></div>
+                        <button type="button" class="modal-close" data-close aria-label="Close">&times;</button></div>
+                    <iframe class="tcal-mail-frame" sandbox title="Mail preview"></iframe>
+                </div>`;
+            el.querySelector('iframe').srcdoc = mail.html;
+            document.body.appendChild(el);
+            const close = () => {
+                el.remove();
+                window.removeEventListener('keydown', onKey, true);
+            };
+            const onKey = e => {
+                if (e.key !== 'Escape') return;
+                e.stopImmediatePropagation();
+                e.preventDefault();
+                close();
+            };
+            window.addEventListener('keydown', onKey, true);
+            el.addEventListener('click', e => { if (e.target.closest('[data-close]')) close(); });
+        } catch (e) {
+            toast(e.message, true);
+        }
+    }
+
+    function guestChips(list) {
+        return list.map(g => `<span class="esheet-guest-chip" title="${esc(g.email)}">${esc(g.name || g.email)}
+            <button type="button" class="esheet-guest-remove" data-ef-guest-remove="${esc(g.email)}" aria-label="Remove ${esc(g.name || g.email)}">×</button></span>`).join('');
+    }
+
+    /** The chips again, keeping what is being typed and the focus. */
+    function renderGuests(focus) {
+        const box = els.sheet.querySelector('[data-esheet-guests]');
+        if (!box || !sheet.form) return;
+        box.querySelectorAll('.esheet-guest-chip').forEach(chip => chip.remove());
+        box.insertAdjacentHTML('afterbegin', guestChips(sheet.form.guests));
+        const input = box.querySelector('[data-ef-guest]');
+        input.placeholder = sheet.form.guests.length ? 'Add another' : 'Name or email address';
+        if (focus) input.focus();
+    }
+
+    const isEmail = value => /^[^\s@<>(),;]+@[^\s@<>(),;]+\.[^\s@<>(),;]+$/.test(value);
+
+    function addGuest(email, name) {
+        const f = sheet.form;
+        const address = String(email || '').trim().toLowerCase();
+        if (!f || !isEmail(address)) return false;
+        // Somebody from the team is a participant, not a guest.
+        if ((state.data && state.data.people || []).some(p => p.email === address)) {
+            toast(`${address} is in the team: tick them under Participants.`, true);
+            return false;
+        }
+        if (!f.guests.some(g => g.email === address)) f.guests.push({ email: address, name: name || '' });
+        const input = els.sheet.querySelector('[data-ef-guest]');
+        if (input) input.value = '';
+        showGuestSuggestions([]);
+        renderGuests(true);
+        return true;
+    }
+
+    function showGuestSuggestions(list) {
+        const box = els.sheet.querySelector('[data-esheet-guest-suggest]');
+        if (!box) return;
+        const query = sheet.guestSuggest.query.trim();
+        const typed = isEmail(query.toLowerCase()) && !list.some(x => x.email === query.toLowerCase())
+            ? [{ email: query.toLowerCase(), name: '', company: null, typed: true }] : [];
+        const all = typed.concat(list.filter(x => !sheet.form.guests.some(g => g.email === x.email)));
+        sheet.guestSuggest.results = all;
+        box.hidden = !all.length;
+        box.innerHTML = all.map((x, i) => `<button type="button" class="esheet-guest-option${i === 0 ? ' is-first' : ''}" data-ef-guest-add="${esc(x.email)}" data-name="${esc(x.name || '')}">
+                <span class="esheet-guest-option-name">${esc(x.typed ? 'Invite ' + x.email : x.name)}</span>
+                ${x.typed ? '' : `<span class="esheet-guest-option-mail">${esc(x.email)}${x.company ? ', ' + esc(x.company) : ''}</span>`}
+            </button>`).join('');
+    }
+
+    function searchGuests(query) {
+        const g = sheet.guestSuggest;
+        g.query = query;
+        clearTimeout(g.timer);
+        const seq = ++g.seq;
+        if (query.trim().length < 2) {
+            showGuestSuggestions([]);
+            return;
+        }
+        showGuestSuggestions([]);
+        g.timer = setTimeout(async () => {
+            try {
+                const found = await api({ action: 'guest_suggest', q: query.trim() });
+                if (seq === g.seq) showGuestSuggestions(found || []);
+            } catch (e) {
+                // Typing a whole address still works.
+            }
+        }, 200);
     }
 
     function answer(value) {
@@ -2884,8 +3092,23 @@
 
     if (els.sheet) {
         els.sheet.addEventListener('click', event => {
-            const target = event.target.closest('[data-esheet], [data-esheet-answer], [data-esheet-link], [data-esheet-unlink], [data-esheet-open], [data-ef-type], [data-ef-allday], [data-ef-cal-kind]');
+            const target = event.target.closest('[data-esheet], [data-esheet-answer], [data-esheet-link], [data-esheet-unlink], [data-esheet-open], [data-ef-type], [data-ef-allday], [data-ef-cal-kind], [data-ef-guest-add], [data-ef-guest-remove], [data-esheet-guests]');
             if (!target || sheet.busy) return;
+            if (target.dataset.efGuestAdd !== undefined && sheet.form) {
+                addGuest(target.dataset.efGuestAdd, target.dataset.name || '');
+                return;
+            }
+            if (target.dataset.efGuestRemove !== undefined && sheet.form) {
+                sheet.form.guests = sheet.form.guests.filter(g => g.email !== target.dataset.efGuestRemove);
+                renderGuests(true);
+                return;
+            }
+            if (target.matches('[data-esheet-guests]')) {
+                // A click into the box is a click into its field.
+                const input = target.querySelector('[data-ef-guest]');
+                if (input && event.target === target) input.focus();
+                return;
+            }
             if (target.matches('[data-ef-allday]') && sheet.form) {
                 const f = sheet.form;
                 f.all_day = !f.all_day;
@@ -2957,10 +3180,13 @@
                     renderFoot();
                     break;
                 case 'cancel':
+                    sheet.notifyGuests = true;
                     sheet.confirm = sheet.data.series && sheet.data.occurrence ? 'cancel-scope' : 'cancel';
                     renderFoot();
                     break;
                 case 'cancel-series': cancelEvent('series'); break;
+                case 'invite-send': sendInvites(); break;
+                case 'invite-preview': previewInvite(); break;
                 case 'cancel-series-all': cancelEvent('series'); break;
                 case 'cancel-occurrence': cancelEvent('occurrence'); break;
                 case 'conflict-show':
@@ -3002,6 +3228,10 @@
                 searchTargets(target.value);
                 return;
             }
+            if (target.matches('[data-ef-guest]')) {
+                searchGuests(target.value);
+                return;
+            }
             const field = target.dataset.ef;
             if (!field || !sheet.form) return;
             if (['title', 'location', 'url', 'description'].includes(field)) {
@@ -3009,8 +3239,36 @@
             }
         });
 
+        // In the guest field: Enter, Tab or a comma takes the address (or the first suggestion);
+        // Backspace in an empty field takes the last guest off.
+        els.sheet.addEventListener('keydown', event => {
+            const target = event.target;
+            if (!target.matches || !target.matches('[data-ef-guest]') || !sheet.form) return;
+            const value = target.value.trim().replace(/,$/, '');
+            if (event.key === 'Enter' || event.key === ',' || (event.key === 'Tab' && value)) {
+                const first = sheet.guestSuggest.results[0];
+                if (!value && event.key !== 'Enter') return;
+                event.preventDefault();
+                if (isEmail(value.toLowerCase())) {
+                    const known = sheet.guestSuggest.results.find(x => x.email === value.toLowerCase());
+                    addGuest(value, known ? known.name : '');
+                } else if (first) {
+                    addGuest(first.email, first.name || '');
+                } else if (value) {
+                    toast(`${value} is not an email address.`, true);
+                }
+            } else if (event.key === 'Backspace' && !target.value && sheet.form.guests.length) {
+                sheet.form.guests.pop();
+                renderGuests(true);
+            }
+        });
+
         els.sheet.addEventListener('change', event => {
             const target = event.target;
+            if (target.matches('[data-esheet-notify]')) {
+                sheet.notifyGuests = target.checked;
+                return;
+            }
             if (!sheet.form) return;
             if (target.dataset.efPerson) {
                 if (target.checked) sheet.form.attendees.add(target.dataset.efPerson); else sheet.form.attendees.delete(target.dataset.efPerson);

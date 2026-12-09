@@ -486,5 +486,96 @@ check('by type', in_array('Termin bei Alpenbank', $titles(CalendarView::search('
 check('never by what a Private appointment hides', $titles(CalendarView::search('zahnarzt', $livio)) === [] && $titles(CalendarView::search('zahnarzt', $vivian)) === ['Zahnarzt']);
 check('one letter is not a search', $titles(CalendarView::search('a', $livio)) === []);
 
+section('Guests from outside the team');
+final class CapturingSender implements MailSender
+{
+    public array $sent = [];
+    public function send(string $envelope, array $recipients, string $message): void
+    {
+        $this->sent[] = ['envelope' => $envelope, 'to' => $recipients, 'message' => $message];
+    }
+}
+$mails = new CapturingSender();
+CalendarInvitations::useSender($mails);
+// The calendar part of a captured mail, decoded.
+$calendarOf = static function (array $mail): string {
+    $parts = CalendarInvitations::calendarParts($mail['message']);
+    return $parts[0] ?? '';
+};
+$serverDescription = static function (string $uid) use ($db): ?string {
+    $stmt = $db->prepare("SELECT i.description FROM calendar_instances i JOIN calendar_events e ON e.id = i.event_id WHERE e.uid = :uid LIMIT 1");
+    $stmt->execute(['uid' => $uid]);
+    $value = $stmt->fetchColumn();
+    return $value === false ? null : $value;
+};
+
+check('a guest needs an email address', str_contains((string) attempt(fn () => $events->create(['title' => 'X', 'organizer' => LIVIO, 'guests' => [['email' => 'nobody']], 'start' => day(8) . 'T10:00', 'end' => day(8) . 'T11:00'], $livio)), 'InvalidArgument'));
+$meeting = $events->create(['title' => 'Workshop Kick-off', 'organizer' => LIVIO, 'location' => 'Neustiftgasse 36', 'description' => 'Agenda folgt.',
+    'guests' => [['email' => 'Anna@Kunde.at', 'name' => 'Anna Muster'], ['email' => 'bernd@kunde.at']],
+    'start' => day(8) . 'T10:00', 'end' => day(8) . 'T11:30'], $livio);
+check('saving sends nothing: the guests wait to be invited', $mails->sent === [] && array_column($meeting['invitations'], 'kind') === ['invite', 'invite'], $meeting['invitations']);
+$sheet = $events->sheet($meeting['uid'], null, $livio);
+check('... the sheet lists them, not invited yet', array_column($sheet['external']['guests'], 'email') === ['anna@kunde.at', 'bernd@kunde.at'] && $sheet['external']['guests'][0]['mail'] === 'unsent', $sheet['external']);
+check('... the phone sees them at the end of the notes', str_contains((string) $serverDescription($meeting['uid']), CalendarInvitations::GUEST_NOTE . "\nAnna Muster <anna@kunde.at>: noch nicht eingeladen"), $serverDescription($meeting['uid']));
+check('... the CRM shows the notes without that list', $sheet['description'] === 'Agenda folgt.', $sheet['description']);
+check('guests never become participants on the calendar server', !str_contains((string) $server->object($work['livio'] . $meeting['uid'] . '.ics'), 'kunde.at') || !preg_match('/ATTENDEE[^\n]*kunde\.at/i', (string) $server->object($work['livio'] . $meeting['uid'] . '.ics')));
+
+$sent = $events->sendInvitations($meeting['uid'], $livio);
+check('sending: one mail per guest', $sent['sent'] === ['anna@kunde.at', 'bernd@kunde.at'] && count($mails->sent) === 2 && $mails->sent[0]['to'] === ['anna@kunde.at'], $sent);
+$first = $mails->sent[0];
+$ics = $calendarOf($first);
+$token = $db->query("SELECT token FROM external_invitations WHERE email = 'anna@kunde.at'")->fetchColumn();
+check('... from the organizer, sent by the shared account', str_contains($first['message'], 'From: ') && str_contains($first['message'], '<' . LIVIO . '>') && $first['envelope'] === CALENDAR_ACCOUNT);
+check('... an invitation calendars understand: REQUEST, the organizer at the guest\'s plus address', str_contains($ics, 'METHOD:REQUEST') && str_contains(str_replace("\r\n ", '', $ics), 'mailto:' . CalendarInvitations::plusAddress($token)) && str_contains($ics, 'SEQUENCE:0'), $ics);
+check('... the guest asked to answer, the others listed', (bool) preg_match('/ATTENDEE;[^\r\n]*RSVP=TRUE[^\r\n]*:mailto:anna@kunde\.at/', str_replace("\r\n ", '', $ics)) && str_contains($ics, 'mailto:bernd@kunde.at'), $ics);
+check('... without the phone\'s alarms or the guest list in the notes', !str_contains($ics, 'VALARM') && !str_contains($ics, 'Externe Gäste'));
+check('... in German, with the place', str_contains(base64_decode((string) preg_replace('/\s+/', '', explode("\r\n\r\n", explode('Content-Type: text/html; charset=UTF-8', $first['message'])[1], 2)[1] ?? '')), 'lädt Sie zu einem Termin ein'));
+check('... nothing is due afterwards', $events->sheet($meeting['uid'], null, $livio)['external']['pending'] === []);
+check('... and the notes say they are invited', str_contains((string) $serverDescription($meeting['uid']), 'Anna Muster <anna@kunde.at>: eingeladen'));
+
+$mails->sent = [];
+$moved = $events->update($meeting['uid'], null, 'series', ['start' => day(8) . 'T14:00', 'end' => day(8) . 'T15:30'], $livio);
+check('a change makes the guests\' version out of date', array_column($moved['invitations'], 'kind') === ['update', 'update'] && $mails->sent === [], $moved['invitations']);
+$events->sendInvitations($meeting['uid'], $livio);
+check('... the update goes out with a higher SEQUENCE', count($mails->sent) === 2 && str_contains($calendarOf($mails->sent[0]), 'SEQUENCE:1') && str_contains($mails->sent[0]['message'], 'Subject: '), $calendarOf($mails->sent[0] ?? ['message' => '']));
+$mails->sent = [];
+$events->update($meeting['uid'], null, 'series', ['description' => 'Agenda: Ziele, Ablauf.'], $livio);
+check('changing the notes keeps the guest list at their end', str_contains((string) $serverDescription($meeting['uid']), "Agenda: Ziele, Ablauf.\n\n" . CalendarInvitations::GUEST_NOTE), $serverDescription($meeting['uid']));
+$events->sendInvitations($meeting['uid'], $livio);
+$mails->sent = [];
+
+$reply = static function (string $token, string $email, string $answer, string $uid): string {
+    $vcal = "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//Google Inc//Google Calendar 70.9054//EN\r\nMETHOD:REPLY\r\nBEGIN:VEVENT\r\nUID:" . $uid
+        . "\r\nDTSTAMP:20261210T090000Z\r\nATTENDEE;PARTSTAT=" . $answer . ";CN=Anna Muster:mailto:" . $email . "\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n";
+    return "Delivered-To: " . CalendarInvitations::plusAddress($token) . "\r\nFrom: Anna Muster <" . $email . ">\r\nSubject: Accepted\r\nMIME-Version: 1.0\r\n"
+        . "Content-Type: multipart/mixed; boundary=\"b1\"\r\n\r\n--b1\r\nContent-Type: multipart/alternative; boundary=\"b2\"\r\n\r\n--b2\r\nContent-Type: text/plain; charset=UTF-8\r\n\r\nAnna has accepted.\r\n"
+        . "--b2\r\nContent-Type: text/calendar; charset=UTF-8; method=REPLY\r\nContent-Transfer-Encoding: base64\r\n\r\n" . chunk_split(base64_encode($vcal)) . "--b2--\r\n--b1--\r\n";
+};
+check('an answer to somebody else\'s token is not taken', CalendarInvitations::handleReply($reply('ffffffffffffffffffffffff', 'anna@kunde.at', 'ACCEPTED', $meeting['uid'])) === null);
+$answered = CalendarInvitations::handleReply($reply($token, 'anna@kunde.at', 'ACCEPTED', $meeting['uid']));
+check('a guest\'s answer from Gmail is read', $answered === ['uid' => $meeting['uid'], 'email' => 'anna@kunde.at', 'answer' => 'ACCEPTED'], $answered);
+$events->refreshGuestNote($meeting['uid']);
+$sheet = $events->sheet($meeting['uid'], null, $livio);
+check('... the sheet shows it, for everyone who sees the appointment', $sheet['external']['guests'][0]['answer'] === 'ACCEPTED' && $events->sheet($meeting['uid'], null, $markus)['external']['guests'][0]['answer'] === 'ACCEPTED');
+check('... and the phone in the notes', str_contains((string) $serverDescription($meeting['uid']), 'Anna Muster <anna@kunde.at>: zugesagt'), $serverDescription($meeting['uid']));
+
+$events->update($meeting['uid'], null, 'series', ['guests' => [['email' => 'anna@kunde.at', 'name' => 'Anna Muster']]], $livio);
+$due = $events->sheet($meeting['uid'], null, $livio)['external']['pending'];
+check('a guest taken off waits for a cancellation', $due === [['email' => 'bernd@kunde.at', 'name' => null, 'kind' => 'cancel']], $due);
+$events->sendInvitations($meeting['uid'], $livio);
+check('... which is a CANCEL to them only', count($mails->sent) === 1 && $mails->sent[0]['to'] === ['bernd@kunde.at'] && str_contains($calendarOf($mails->sent[0]), 'METHOD:CANCEL'), $mails->sent);
+check('... and then they are gone', array_column($events->sheet($meeting['uid'], null, $livio)['external']['guests'], 'email') === ['anna@kunde.at']);
+$mails->sent = [];
+
+$gone = $events->cancel($meeting['uid'], null, 'series', null, $livio, true);
+check('cancelling the appointment tells the guests who were invited', $gone['guests_notified'] === ['anna@kunde.at'] && str_contains($calendarOf($mails->sent[0]), 'STATUS:CANCELLED'), $gone);
+check('... and the guest list goes with it', !CalendarInvitations::hasAny($meeting['uid']));
+$quiet = $events->create(['title' => 'Stilles Treffen', 'organizer' => LIVIO, 'guests' => ['c@kunde.at'], 'start' => day(9) . 'T10:00', 'end' => day(9) . 'T11:00'], $livio);
+$events->sendInvitations($quiet['uid'], $livio);
+$mails->sent = [];
+$events->cancel($quiet['uid'], null, 'series', null, $livio, false);
+check('cancelling without telling them sends nothing', $mails->sent === [] && !CalendarInvitations::hasAny($quiet['uid']));
+CalendarInvitations::useSender(null);
+
 echo "\n" . ($failures === 0 ? "All {$passes} checks passed." : "{$failures} of " . ($passes + $failures) . " checks FAILED.") . "\n";
 exit($failures === 0 ? 0 : 1);
