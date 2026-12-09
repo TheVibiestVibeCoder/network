@@ -743,12 +743,14 @@ final class CalendarEvents
     /** The organizer as the mail names them: {email, name}. */
     private function organizerOf(string $email): array
     {
-        $stmt = $this->db->prepare("
-            SELECT COALESCE(NULLIF(u.name, ''), p.name) FROM calendar_people p LEFT JOIN users u ON u.id = p.user_id WHERE p.email = :email
-        ");
+        $stmt = $this->db->prepare("SELECT u.name AS account, p.name AS calendar FROM calendar_people p LEFT JOIN users u ON u.id = p.user_id WHERE p.email = :email");
         $stmt->execute(['email' => $email]);
-        $name = $stmt->fetchColumn();
-        return ['email' => $email, 'name' => is_string($name) && $name !== '' ? $name : $email];
+        $row = $stmt->fetch() ?: [];
+        // Guests get the full name: of the CRM account's name and the calendar's,
+        // the one with first and last name (the account's when both have one).
+        $names = array_values(array_filter([trim((string) ($row['account'] ?? '')), trim((string) ($row['calendar'] ?? ''))], 'strlen'));
+        $full = array_values(array_filter($names, static fn (string $n): bool => strpos($n, ' ') !== false));
+        return ['email' => $email, 'name' => $full[0] ?? $names[0] ?? $email];
     }
 
     /** Who is sending, for the log: {id, name}. */

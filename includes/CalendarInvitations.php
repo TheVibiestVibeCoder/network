@@ -322,7 +322,7 @@ final class CalendarInvitations
         $facts = self::facts($ics);
         return [
             'subject' => self::subject($kind, $facts),
-            'html'    => self::html($kind, $facts, $guests, $organizer, $row),
+            'html'    => self::html($kind, $facts, $guests, $organizer, $row, self::logo() !== null ? 'data:image/png;base64,' . base64_encode((string) self::logo()) : null),
         ];
     }
 
@@ -354,7 +354,7 @@ final class CalendarInvitations
         $calendar = self::itip($ics, $method, $row, $guests, $organizer, $plus, $sequence);
         $facts = self::facts($ics);
         $message = self::mail($organizer, $row, self::subject($kind, $facts), self::text($kind, $facts, $guests, $organizer, $plus),
-            self::html($kind, $facts, $guests, $organizer, $row), $calendar, $method);
+            self::html($kind, $facts, $guests, $organizer, $row, self::logo() !== null ? 'cid:' . self::LOGO_CID : null), $calendar, $method, self::logo());
         self::sender()->send(CALENDAR_ACCOUNT, [(string) $row['email']], $message);
     }
 
@@ -645,8 +645,27 @@ final class CalendarInvitations
         return implode("\n", $lines);
     }
 
-    /** The HTML part: mail-safe (tables, inline styles), in the company's colours. */
-    private static function html(string $kind, array $facts, array $guests, array $organizer, array $recipient): string
+    /** The company logo at the top of the mail: this file, when it is there (PNG, about 400px wide). */
+    public const LOGO_FILE = '/assets/img/mail-logo.png';
+    private const LOGO_CID = 'logo@crm';
+
+    /** The logo's bytes, or null without the file (or with one too big for a mail). */
+    private static function logo(): ?string
+    {
+        $path = APP_ROOT . self::LOGO_FILE;
+        if (!is_file($path) || filesize($path) > 300000) {
+            return null;
+        }
+        $bytes = @file_get_contents($path);
+        return is_string($bytes) && strncmp($bytes, "\x89PNG", 4) === 0 ? $bytes : null;
+    }
+
+    /**
+     * The HTML part: mail-safe (tables, inline styles), in the company's
+     * colours. $logoSrc: where the logo comes from - "cid:…" in a mail (it
+     * travels inside it), a data: address in the preview; null for none.
+     */
+    private static function html(string $kind, array $facts, array $guests, array $organizer, array $recipient, ?string $logoSrc = null): string
     {
         $e = static function (?string $value): string {
             return htmlspecialchars((string) $value, ENT_QUOTES, 'UTF-8');
@@ -694,7 +713,8 @@ final class CalendarInvitations
             . '<body style="margin:0;padding:0;background:#EEEEEE;font-family:-apple-system,BlinkMacSystemFont,\'Segoe UI\',Helvetica,Arial,sans-serif;">'
             . '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#EEEEEE;"><tr><td align="center" style="padding:28px 12px;">'
             . '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:560px;background:#FFFFFF;border-radius:14px;">'
-            . '<tr><td style="padding:28px 30px 8px;color:#364765;font-size:14px;">' . $e(self::lead($kind, $organizer)) . '</td></tr>'
+            . ($logoSrc !== null ? '<tr><td style="padding:26px 30px 0;"><img src="' . $e($logoSrc) . '" alt="Disinfo Consulting" height="34" style="display:block;height:34px;width:auto;border:0;"></td></tr>' : '')
+            . '<tr><td style="padding:' . ($logoSrc !== null ? '20px' : '28px') . ' 30px 8px;color:#364765;font-size:14px;">' . $e(self::lead($kind, $organizer)) . '</td></tr>'
             . '<tr><td style="padding:4px 30px 14px;color:#1C3258;font-size:22px;font-weight:700;line-height:1.3;">' . $title . '</td></tr>'
             . '<tr><td style="padding:0 30px 28px;"><table role="presentation" cellpadding="0" cellspacing="0" width="100%">'
             . '<tr><td><table role="presentation" cellpadding="0" cellspacing="0">' . $rows . '</table></td></tr>'
@@ -730,7 +750,7 @@ final class CalendarInvitations
      * The whole message: text, HTML and the calendar part as alternatives,
      * the same calendar as an attachment (spec, section 4).
      */
-    private static function mail(array $organizer, array $recipient, string $subject, string $text, string $html, string $calendar, string $method): string
+    private static function mail(array $organizer, array $recipient, string $subject, string $text, string $html, string $calendar, string $method, ?string $logo = null): string
     {
         $mixed = 'crm-m-' . bin2hex(random_bytes(8));
         $alt = 'crm-a-' . bin2hex(random_bytes(8));
@@ -755,12 +775,23 @@ final class CalendarInvitations
             'MIME-Version: 1.0',
             'Content-Type: multipart/mixed; boundary="' . $mixed . '"',
         ];
+        // The HTML alone, or together with the logo it shows (multipart/related).
+        $htmlPart = "Content-Type: text/html; charset=UTF-8\r\nContent-Transfer-Encoding: base64\r\n\r\n" . $b64($html);
+        if ($logo !== null) {
+            $related = 'crm-r-' . bin2hex(random_bytes(8));
+            $htmlPart = 'Content-Type: multipart/related; boundary="' . $related . '"' . "\r\n\r\n"
+                . '--' . $related . "\r\n" . $htmlPart
+                . '--' . $related . "\r\n"
+                . "Content-Type: image/png; name=\"logo.png\"\r\nContent-ID: <" . self::LOGO_CID . ">\r\nContent-Disposition: inline; filename=\"logo.png\"\r\nContent-Transfer-Encoding: base64\r\n\r\n"
+                . $b64($logo)
+                . '--' . $related . "--\r\n";
+        }
         $body = '--' . $mixed . "\r\n"
             . 'Content-Type: multipart/alternative; boundary="' . $alt . '"' . "\r\n\r\n"
             . '--' . $alt . "\r\n"
             . "Content-Type: text/plain; charset=UTF-8\r\nContent-Transfer-Encoding: base64\r\n\r\n" . $b64($text)
             . '--' . $alt . "\r\n"
-            . "Content-Type: text/html; charset=UTF-8\r\nContent-Transfer-Encoding: base64\r\n\r\n" . $b64($html)
+            . $htmlPart
             . '--' . $alt . "\r\n"
             . 'Content-Type: text/calendar; charset=UTF-8; method=' . $method . "\r\nContent-Transfer-Encoding: base64\r\n\r\n" . $b64($calendar)
             . '--' . $alt . "--\r\n"
