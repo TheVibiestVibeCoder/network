@@ -2,14 +2,13 @@
  * The projects on a timeline: one row per project, its bar from Start to End
  * across the months - opened from the Projects page's toolbar.
  *
- * Every project is on it, whatever the page's search: the stages in their
- * order (Complete, In Progress, Proposal, Negotiation, Lead), by start
- * within a stage. The months run from the earliest start to the latest end,
+ * Every open project is on it, whatever the page's search - completed ones
+ * are history and stay off: the stages from the furthest on down (In
+ * Progress, Proposal, Negotiation, Lead), by start within a stage. The months run from the earliest start to the latest end,
  * so nothing is cut off.
  *
  * The bar takes the product's colour; how it is drawn says how sure it is:
  *   In progress   solid - the work that runs now
- *   Complete      the same colour, faded
  *   Proposal, Negotiation, Lead   hatched with a dashed edge - not yet won
  * A project without an End runs on for three months and fades out.
  *
@@ -22,7 +21,7 @@
 (function () {
     'use strict';
 
-    const STAGES = ['Complete', 'In Progress', 'Proposal', 'Negotiation', 'Lead'];
+    const STAGES = ['In Progress', 'Proposal', 'Negotiation', 'Lead'];
     const OPEN_END_MONTHS = 3;
     const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
@@ -60,6 +59,7 @@
     /** The projects with what the timeline needs, in the order shown. */
     function prepare(projects) {
         return projects
+            .filter(p => p.stage !== 'Complete')
             .map(p => {
                 const start = parse(p.start_date);
                 if (!start) return null;
@@ -108,7 +108,7 @@
             const product = p.product || '';
             const breakBefore = previousStage !== null && previousStage !== r.stage;
             previousStage = r.stage;
-            const kind = r.stage === 'In Progress' ? 'is-running' : r.stage === 'Complete' ? 'is-done' : 'is-pending';
+            const kind = r.stage === 'In Progress' ? 'is-running' : 'is-pending';
             const when = r.end ? `${fmtDate(r.start)} – ${fmtDate(r.end)}` : `From ${fmtDate(r.start)}`;
             const company = p.company ? `${p.company}\n` : '';
             return `

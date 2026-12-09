@@ -15777,8 +15777,8 @@ button.fin-sc-dot:focus-visible {
    49. Project timeline (09.12.2026)
    Every project as a bar across the months, opened from the Projects
    toolbar (project-timeline.js). The bar takes the product's colour; how
-   it is drawn says how sure the work is: solid while it runs, faded when
-   done, hatched with a dashed edge while it is not yet won. Under every
+   it is drawn says how sure the work is: solid while it runs, hatched with
+   a dashed edge while it is not yet won. Completed projects stay off it. Under every
    sheet, so a project opened from it comes up on top.
    ========================================================================== */
 
@@ -15946,11 +15946,6 @@ button.fin-sc-dot:focus-visible {
 .ptl-bar.is-running {
     background: var(--product-tone);
     box-shadow: 0 1px 3px color-mix(in srgb, var(--product-tone) 35%, transparent);
-}
-
-/* Done: the same colour, faded. */
-.ptl-bar.is-done {
-    background: color-mix(in srgb, var(--product-tone) 30%, var(--c-surface));
 }
 
 /* Not yet won (Proposal, Negotiation, Lead): hatched, a dashed edge. */
