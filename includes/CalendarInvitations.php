@@ -32,6 +32,9 @@ if (!defined('APP_ROOT')) {
     exit;
 }
 
+// sabre/vobject, loaded here: the other calendar classes load it on first use,
+// and a request that starts with a preview or a send has not used them yet.
+require_once APP_ROOT . '/vendor/autoload.php';
 require_once APP_ROOT . '/includes/MailTransport.php';
 require_once APP_ROOT . '/includes/CalendarIcs.php';
 require_once APP_ROOT . '/includes/CalendarIcsWriter.php';
