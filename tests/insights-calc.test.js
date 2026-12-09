@@ -303,6 +303,29 @@
         eq(IC.years(data), ['2026', '2025']);
     });
 
+    test('drill: the invoices, projects and customers behind a figure', () => {
+        const data = fixture();
+        const y26 = { start: '2026-01-01', end: TODAY };
+        const q2 = IC.drill(data, { what: 'invoices', range: { start: '2026-04-01', end: '2026-06-30' } });
+        eq([q2.items.map(i => i.number), q2.total], [['1/2026'], 5000], 'the quarter');
+        eq([q2.items[0].projectName, q2.items[0].projectLive, q2.items[0].customerName], ['P1', true, 'Alpha GmbH'], 'with its project and customer');
+        const archivedProject = IC.drill(data, { what: 'invoices', range: y26, customer: 'c2' });
+        eq([archivedProject.items[0].projectName, archivedProject.items[0].projectLive], ['Done one', false], 'an archived project is named, not opened');
+        eq(IC.drill(data, { what: 'invoices', range: y26, product: 'Workshop' }).items.map(i => i.number), ['2/2026', '1/2026'], 'by product, newest first');
+        eq(IC.drill(data, { what: 'invoices', range: y26, product: IC.NO_PRODUCT }).items.map(i => i.number), ['4/2026'], 'without a product');
+        eq(IC.drill(data, { what: 'invoices', range: y26, sector: 'Energy' }).total, 5000, 'by sector');
+        eq(IC.drill(data, { what: 'invoices', range: y26, returning: false, since: '2026-01-01' }).items.map(i => i.number), ['4/2026', '2/2026'], 'new customers');
+        const paid = IC.drill(data, { what: 'invoices', range: y26, paid: true });
+        eq(paid.items.map(i => [i.number, i.days]), [['1/2026', 20], ['2/2026', 20]], 'paid, with the days to payment');
+        eq(IC.drill(data, { what: 'deals', by: 'decided', range: y26, outcomes: ['won'] }).items.map(d => d.name).sort(), ['Done one', 'P1', 'P3', 'P4'], 'won in the year');
+        eq(IC.drill(data, { what: 'deals', by: 'decided', range: y26, order: true }).total, 17000, 'orders: talks left out');
+        eq(IC.drill(data, { what: 'deals', by: 'created', range: y26, rank: 2, outcomes: ['open'] }).items.map(d => d.name), ['P2'], 'still open in Proposal');
+        eq(IC.drill(data, { what: 'deals', by: 'offer', range: { start: '2026-08-01', end: '2026-08-31' } }).items.map(d => d.name), ['P2'], 'offers sent in a month');
+        const custs = IC.drill(data, { what: 'customers', range: y26, which: 'again', prev: { start: '2025-01-01', end: '2025-11-23' } });
+        eq(custs.items.map(c => c.name), ['Beta', 'Alpha GmbH'], 'customers who bought again');
+        eq(IC.drill(data, { what: 'customers', range: y26, which: 'new' }).items.map(c => [c.name, c.isNew]), [['Gamma AG', true], ['Somebody', true]], 'new customers');
+    });
+
     // ------------------------------------------------------------------
 
     const failed = results.filter(r => !r.ok);

@@ -319,6 +319,7 @@
         return {
             today,
             deals,
+            dealById: dealByProject,
             invoices,
             companies,
             companyById,
@@ -898,12 +899,12 @@
         const late = inPeriod.filter(i => i.due && ((i.paid && i.paid.date > i.due) || (!i.paid && i.overdue)));
         const map = new Map();
         paid.filter(i => within(i.date, p)).forEach(i => {
-            const c = map.get(i.customer) || { name: i.customerName, companyId: i.companyId, days: [] };
+            const c = map.get(i.customer) || { key: i.customer, name: i.customerName, companyId: i.companyId, days: [] };
             c.days.push(daysBetween(i.date, i.paid.date));
             map.set(i.customer, c);
         });
         const slowest = Array.from(map.values()).filter(c => c.days.length >= 2)
-            .map(c => ({ name: c.name, companyId: c.companyId, days: median(c.days), n: c.days.length }))
+            .map(c => ({ key: c.key, name: c.name, companyId: c.companyId, days: median(c.days), n: c.days.length }))
             .sort((a, b) => b.days - a.days).slice(0, 3);
         return { perQuarter, late: late.length, count: inPeriod.length, slowest, median: median(paid.filter(i => within(i.date, p)).map(i => daysBetween(i.date, i.paid.date))) };
     }
@@ -1038,6 +1039,99 @@
     }
 
     // ------------------------------------------------------------------
+    // What a figure is made of: the invoices, projects or customers behind
+    // a bar, a slice or a point, for the details a click on it opens.
+    // ------------------------------------------------------------------
+
+    const sectorOfCompany = (data, id) => {
+        const c = id ? data.companyById.get(id) : null;
+        return c && c.sector ? String(c.sector).trim() : NO_SECTOR;
+    };
+
+    /**
+     * q.what:
+     *   'invoices'  { range, product, customer, customers, sector, sectors,
+     *                 returning (with since), paid, late }
+     *               → [{ number, date, net, customerName, companyId,
+     *                    projectId, projectName, projectLive, days, due, late }]
+     *   'deals'     { range, by: 'created' | 'decided' | 'offer', outcomes,
+     *                 minRank, rank, product, order }
+     *               → [{ id, live, name, product, budget, outcome, stageNow,
+     *                    created, decidedAt, companies }]
+     *   'customers' { range, which: 'all' | 'new' | 'returning' | 'again', prev }
+     *               → [{ key, name, companyId, net, share, isNew }]
+     * Returns { what, items, total } - total the net of the invoices or
+     * customers, the budgets of the deals.
+     */
+    function drill(data, q) {
+        const names = data.products.map(x => x.name);
+        const productOf = product => (product && names.includes(product) ? product : NO_PRODUCT);
+
+        if (q.what === 'invoices') {
+            const firsts = q.returning !== undefined ? firstInvoice(data.invoices) : null;
+            const list = data.invoices.filter(i => {
+                if (q.range && !within(i.date, q.range)) return false;
+                if (q.product && productOf(i.product) !== q.product) return false;
+                if (q.customer && i.customer !== q.customer) return false;
+                if (q.customers && !q.customers.includes(i.customer)) return false;
+                if (q.sector && sectorOfCompany(data, i.companyId) !== q.sector) return false;
+                if (q.sectors && !q.sectors.includes(sectorOfCompany(data, i.companyId))) return false;
+                if (firsts && ((firsts.get(i.customer) || i.date) < q.since) !== q.returning) return false;
+                if (q.paid && !(!i.credit && i.paid && i.paid.date >= i.date)) return false;
+                if (q.late && !(!i.credit && i.due && ((i.paid && i.paid.date > i.due) || (!i.paid && i.overdue)))) return false;
+                return true;
+            }).map(i => {
+                const deal = i.projectId ? data.dealById.get(i.projectId) : null;
+                return {
+                    number: i.number, date: i.date, net: i.net, credit: i.credit,
+                    customerName: i.customerName, companyId: i.companyId,
+                    projectId: i.projectId, projectName: deal ? deal.name : null, projectLive: !!deal && !deal.archived,
+                    paidDate: i.paid ? i.paid.date : null,
+                    days: i.paid && i.paid.date >= i.date ? daysBetween(i.date, i.paid.date) : null,
+                    due: i.due
+                };
+            });
+            list.sort(q.paid ? (a, b) => b.days - a.days : (a, b) => b.date.localeCompare(a.date) || b.net - a.net);
+            return { what: 'invoices', items: list, total: sum(list, i => i.net) };
+        }
+
+        if (q.what === 'deals') {
+            const dayOf = d => (q.by === 'created' ? d.created : q.by === 'offer' ? d.reachedAt[2] : d.decidedAt);
+            const list = data.deals.filter(d => {
+                if (q.range && !within(dayOf(d), q.range)) return false;
+                if (q.outcomes && !q.outcomes.includes(d.outcome)) return false;
+                if (q.minRank !== undefined && d.furthest < q.minRank) return false;
+                if (q.rank !== undefined && d.furthest !== q.rank) return false;
+                if (q.product && productOf(d.product) !== q.product) return false;
+                if (q.order && !(d.outcome === 'won' && !d.talk && d.budget > 0)) return false;
+                return true;
+            }).map(d => ({
+                id: d.id, live: !d.archived, name: d.name, product: d.product, budget: d.budget,
+                outcome: d.outcome, stageNow: d.stageNow, reason: d.reason, created: d.created, decidedAt: d.decidedAt,
+                companies: d.companyIds.map(id => data.companyById.get(id)).filter(Boolean).map(c => c.name)
+            }));
+            list.sort((a, b) => String(dayOf(b) || '').localeCompare(String(dayOf(a) || '')));
+            return { what: 'deals', items: list, total: sum(list, d => d.budget) };
+        }
+
+        if (q.what === 'customers') {
+            const list = byCustomer(data.invoices, q.range).filter(c => c.net > 0);
+            const firsts = firstInvoice(data.invoices);
+            const before = q.prev ? new Set(byCustomer(data.invoices, q.prev).filter(c => c.net > 0).map(c => c.key)) : null;
+            const total = sum(list, c => c.net);
+            const items = list.map(c => Object.assign({}, c, {
+                isNew: (firsts.get(c.key) || '') >= q.range.start,
+                share: total > 0 ? c.net / total : null
+            })).filter(c => q.which === 'new' ? c.isNew
+                : q.which === 'returning' ? !c.isNew
+                    : q.which === 'again' ? !!before && before.has(c.key)
+                        : true);
+            return { what: 'customers', items, total: sum(items, c => c.net) };
+        }
+        return { what: q.what, items: [], total: 0 };
+    }
+
+    // ------------------------------------------------------------------
 
     /** Everything a view shows, for one period. */
     function compute(data, key, reasons) {
@@ -1077,6 +1171,7 @@
         daysBetween, median, budgetMid, asOf, addMonths, lastDay, quarterOf,
         kpis, cumulative, quarters, orderSizes, productMix, inflow,
         funnel, cohorts, timeToWin, calibration, chanceCurves, losses, pipeline, byProduct,
-        customerFigures, newReturning, yearColumns, yearTable, customerYears, doors, payments, sectors, sectorShares, highlights
+        customerFigures, newReturning, yearColumns, yearTable, customerYears, doors, payments, sectors, sectorShares, highlights,
+        drill
     };
 })(typeof window !== 'undefined' ? window : globalThis);

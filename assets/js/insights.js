@@ -8,7 +8,9 @@
  * invoices as Financials matches them to companies and projects
  * (financials.js, CompanyInvoices.items).
  *
- * A customer's name opens the company's sheet.
+ * A customer's name opens the company's sheet. Every bar, slice, block and
+ * month of a chart opens its details: the invoices, projects or customers
+ * it is made of (InsightsCalc.drill), each opening its sheet.
  */
 (function () {
     'use strict';
@@ -56,6 +58,27 @@
     const P = v => (Math.round(v * 10000) / 100) + '%';
     const days = n => (n === null || n === undefined ? '—' : Math.round(n) + (Math.round(n) === 1 ? ' day' : ' days'));
     const plural = (n, one, many) => n + ' ' + (n === 1 ? one : many);
+
+    /**
+     * What a click on a part of a chart opens: { title, sub, sections:
+     * [{ label, q }] }, q as InsightsCalc.drill takes it. Kept per render;
+     * the element carries its index.
+     */
+    let drills = [];
+    function act(desc) {
+        drills.push(desc);
+        return ` data-drill="${drills.length - 1}" role="button" tabindex="0"`;
+    }
+    const range = (start, end) => ({ start, end });
+    const periodRange = () => range(state.parts.period.start, state.parts.period.end);
+    const clampTo = (r, outer) => range(r.start < outer.start ? outer.start : r.start, r.end > outer.end ? outer.end : r.end);
+    function quarterRange(q) {
+        const start = q.slice(0, 4) + '-' + String((+q.slice(6) - 1) * 3 + 1).padStart(2, '0') + '-01';
+        const end = IC.lastDay(IC.addMonths(start.slice(0, 7), 2));
+        return range(start, end < state.data.today ? end : state.data.today);
+    }
+    const monthRange = m => range(m + '-01', IC.lastDay(m) < state.data.today ? IC.lastDay(m) : state.data.today);
+    const monthName = m => monthLabel(m) + ' ' + m.slice(0, 4);
 
     const ARROWS = {
         up: '<path d="M12 19V5"/><path d="M5.5 11.5L12 5l6.5 6.5"/>',
@@ -151,8 +174,8 @@
         return `<p class="ins-empty">${esc(text)}</p>`;
     }
 
-    function kpi(label, value, sub, extra) {
-        return `<div class="ins-kpi"><span class="ins-kpi-l">${esc(label)}</span><span class="ins-kpi-v">${value}</span>${sub ? `<span class="ins-kpi-s">${sub}</span>` : ''}${extra || ''}</div>`;
+    function kpi(label, value, sub, extra, attrs) {
+        return `<div class="ins-kpi${attrs ? ' is-act' : ''}"${attrs || ''}><span class="ins-kpi-l">${esc(label)}</span><span class="ins-kpi-v">${value}</span>${sub ? `<span class="ins-kpi-s">${sub}</span>` : ''}${extra || ''}</div>`;
     }
 
     // ------------------------------------------------------------------
@@ -204,8 +227,10 @@
             return ' ' + changeBadge((cur - prev) / prev);
         };
         return `<div class="ins-kpis is-two ins-span-12">
-            ${kpi('Customers', String(k.customers), `${k.newCustomers} new, ${k.returning} returning${plain(k.customers, k.customersPrev)}`, compareBars(k.customers, k.customersPrev))}
-            ${kpi('Won', `${k.won}<small>${k.won === 1 ? 'project' : 'projects'}</small>`, `${k.wonVolume ? esc(money(k.wonVolume)) + ' in orders' : 'No order yet'}${plain(k.won, k.wonPrev)}`, compareBars(k.won, k.wonPrev))}
+            ${kpi('Customers', String(k.customers), `${k.newCustomers} new, ${k.returning} returning${plain(k.customers, k.customersPrev)}`, compareBars(k.customers, k.customersPrev),
+                act({ title: 'Customers', sections: [{ q: { what: 'customers', range: periodRange(), which: 'all' } }] }))}
+            ${kpi('Won', `${k.won}<small>${k.won === 1 ? 'project' : 'projects'}</small>`, `${k.wonVolume ? esc(money(k.wonVolume)) + ' in orders' : 'No order yet'}${plain(k.won, k.wonPrev)}`, compareBars(k.won, k.wonPrev),
+                act({ title: 'Won', sections: [{ q: { what: 'deals', by: 'decided', range: periodRange(), outcomes: ['won'] } }] }))}
         </div>`;
     }
 
@@ -233,10 +258,21 @@
             .filter((x, i) => i % every === 0);
         const prevName = p.kind === 'year' ? String(p.year - 1) : 'Before';
         const curName = p.kind === 'year' ? String(p.year) : (p.kind === '12m' ? 'Last 12 months' : 'All');
-        const marks = c.cur.map((x, i) => `<span class="ins-hit" style="left:${P(x.x / n)};top:${P(1 - Math.max(0, x.value) / sc.max)}" title="${esc(monthLabel(x.month) + ' ' + x.month.slice(0, 4) + ': ' + money(x.value) + (c.prev && c.prev[i] ? ' (' + prevName + ': ' + money(c.prev[i].value) + ')' : ''))}"></span>`).join('');
+        // Each month a column to click: its invoices, and those of the same month before.
+        const marks = c.cur.map((x, i) => {
+            const sections = [{ label: p.kind === 'year' ? String(p.year) : null, q: { what: 'invoices', range: clampTo(monthRange(x.month), p) } }];
+            if (c.prev && c.prev[i] && p.prev) {
+                const m = IC.addMonths(x.month, -12);
+                sections[0].label = sections[0].label || 'This period';
+                sections.push({ label: prevName, q: { what: 'invoices', range: clampTo(range(m + '-01', IC.lastDay(m)), range(p.prev.start, IC.lastDay(c.prev[c.prev.length - 1].month))) } });
+            }
+            const desc = { title: monthName(x.month), sub: 'Added up: ' + money(x.value) + (c.prev && c.prev[i] ? ', ' + prevName + ': ' + money(c.prev[i].value) : ''), sections };
+            return `<span class="ins-xcol" style="left:${P(i / n)};width:${P(1 / n)}" title="${esc(monthName(x.month) + ': ' + money(x.value) + (c.prev && c.prev[i] ? ' (' + prevName + ': ' + money(c.prev[i].value) + ')' : ''))}"${act(desc)}>
+                <span class="ins-xdot" style="left:${P(x.x - i)};top:${P(1 - Math.max(0, x.value) / sc.max)}"></span></span>`;
+        }).join('');
         const body = !last ? empty('No invoices in this period.') : `
             <div class="ins-chart">
-                <div class="ins-plot" style="height:250px" role="img" aria-label="${esc('Revenue added up: ' + money(last.value) + (prevLast ? ', ' + prevName + ' ' + money(prevLast.value) : ''))}">
+                <div class="ins-plot" style="height:250px" role="group" aria-label="${esc('Revenue added up: ' + money(last.value) + (prevLast ? ', ' + prevName + ' ' + money(prevLast.value) : ''))}">
                     ${grid(sc, money)}
                     <svg class="ins-svg" viewBox="0 0 1000 300" preserveAspectRatio="none" aria-hidden="true">
                         <path class="ins-area" d="${path(cur)} L${cur[cur.length - 1][0].toFixed(1)} 300 Z"/>
@@ -267,9 +303,9 @@
         });
         const body = `
             <div class="ins-chart is-two-rows">
-                <div class="ins-plot" style="height:250px" role="img" aria-label="Revenue per quarter">
+                <div class="ins-plot" style="height:250px" role="group" aria-label="Revenue per quarter">
                     ${grid(sc, money)}
-                    ${qs.map((q, i) => `<span class="ins-col${q.inPeriod ? '' : ' is-prev'}${q.partial ? ' is-part' : ''}" style="left:${P((i + 0.5) / n)};height:${P(Math.max(0, q.value) / sc.max)}" title="${esc(q.label + ' ' + q.year + ': ' + money(q.value) + (q.partial ? ' so far' : ''))}"></span>`).join('')}
+                    ${qs.map((q, i) => `<span class="ins-col${q.inPeriod ? '' : ' is-prev'}${q.partial ? ' is-part' : ''}" style="left:${P((i + 0.5) / n)};height:${P(Math.max(0, q.value) / sc.max)}" title="${esc(q.label + ' ' + q.year + ': ' + money(q.value) + (q.partial ? ' so far' : ''))}"${act({ title: q.label + ' ' + q.year, sections: [{ q: { what: 'invoices', range: quarterRange(q.quarter) } }] })}></span>`).join('')}
                     ${qs[best].value > 0 ? `<span class="ins-cap" style="left:${P((best + 0.5) / n)};bottom:${P(qs[best].value / sc.max)}">${esc(money(qs[best].value))}</span>` : ''}
                     ${qs[n - 1].partial && best !== n - 1 ? `<span class="ins-cap is-muted" style="left:${P((n - 0.5) / n)};bottom:${P(Math.max(0, qs[n - 1].value) / sc.max)}">so far</span>` : ''}
                     ${xLabels(qs.map((q, i) => ({ left: P((i + 0.5) / n), label: q.label })))}
@@ -279,15 +315,15 @@
         return card('ins-span-4', head('Revenue per quarter'), body);
     }
 
-    function mixRow(label, mix) {
+    function mixRow(label, mix, within) {
         let at = 0;
         const segs = mix.parts.map(part => {
             const color = part.color || NONE_TONE;
-            const html = `<span class="ins-mseg ${part.color ? inkOn(part.color) : 'is-dark'}" style="left:calc(${P(at)} + 1px);width:calc(${P(part.share)} - 2px);background:${color}" title="${esc(part.name + ': ' + pct(part.share) + ' (' + money(part.net) + ')')}">${part.share >= 0.08 ? esc(pct(part.share)) : ''}</span>`;
+            const html = `<span class="ins-mseg ${part.color ? inkOn(part.color) : 'is-dark'}" style="left:calc(${P(at)} + 1px);width:calc(${P(part.share)} - 2px);background:${color}" title="${esc(part.name + ': ' + pct(part.share) + ' (' + money(part.net) + ')')}"${act({ title: part.name, sub: label, sections: [{ q: { what: 'invoices', range: within, product: part.name } }] })}>${part.share >= 0.08 ? esc(pct(part.share)) : ''}</span>`;
             at += part.share;
             return html;
         }).join('');
-        return `<div class="ins-mix-row"><span class="ins-mix-y">${esc(label)}</span><div class="ins-mix-bar" role="img" aria-label="${esc(label + ': ' + mix.parts.map(x => x.name + ' ' + pct(x.share)).join(', '))}">${segs}</div><span class="ins-mix-t">${esc(money(mix.total))}</span></div>`;
+        return `<div class="ins-mix-row"><span class="ins-mix-y">${esc(label)}</span><div class="ins-mix-bar" role="group" aria-label="${esc(label + ': ' + mix.parts.map(x => x.name + ' ' + pct(x.share)).join(', '))}">${segs}</div><span class="ins-mix-t">${esc(money(mix.total))}</span></div>`;
     }
 
     function mixCard(m) {
@@ -301,18 +337,19 @@
         const note = none && none.share >= 0.2
             ? `<b>${pct(none.share)}</b> of the revenue without a product.`
             : '';
-        const rows = (m.prev && m.prev.parts.length ? mixRow(p.kind === 'year' ? String(p.year - 1) : 'Before', m.prev) : '') + mixRow(p.kind === 'year' ? String(p.year) : (p.kind === '12m' ? '12 months' : 'All'), m.cur);
+        const rows = (m.prev && m.prev.parts.length ? mixRow(p.kind === 'year' ? String(p.year - 1) : 'Before', m.prev, range(p.prev.start, p.prev.end)) : '')
+            + mixRow(p.kind === 'year' ? String(p.year) : (p.kind === '12m' ? '12 months' : 'All'), m.cur, periodRange());
         return card('ins-span-6', head('Product mix'),
             `<div class="ins-mix">${rows}</div>${legend(names.map(x => [sw(x.color || NONE_TONE), x.name]))}`, note);
     }
 
-    function miniBars(list, key, sc, label, below) {
+    function miniBars(list, key, sc, label, below, drillOf) {
         const n = list.length;
         const lastIndex = n - 1;
         return `<div class="ins-mini"><span class="ins-mini-l">${esc(label)}</span>
-            <div class="ins-plot" role="img" aria-label="${esc(label + ' per month')}">
+            <div class="ins-plot" role="group" aria-label="${esc(label + ' per month')}">
                 <span class="ins-gl is-base" style="top:100%"></span>
-                ${list.map((x, i) => `<span class="ins-col${i >= n - 3 ? '' : ' is-prev'}" style="left:${P((i + 0.5) / n)};height:${P(x[key] / sc)};width:${n > 14 ? 8 : 16}px" title="${esc(monthLabel(x.month) + ' ' + x.month.slice(0, 4) + ': ' + x[key])}"></span>`).join('')}
+                ${list.map((x, i) => `<span class="ins-col${i >= n - 3 ? '' : ' is-prev'}" style="left:${P((i + 0.5) / n)};height:${P(x[key] / sc)};width:${n > 14 ? 8 : 16}px" title="${esc(monthLabel(x.month) + ' ' + x.month.slice(0, 4) + ': ' + x[key])}"${x[key] && drillOf ? act(drillOf(x)) : ''}></span>`).join('')}
                 ${n ? `<span class="ins-cap" style="left:${P((lastIndex + 0.5) / n)};bottom:${P(list[lastIndex][key] / sc)}">${list[lastIndex][key]}</span>` : ''}
                 ${below || ''}
             </div></div>`;
@@ -329,9 +366,11 @@
         const note = before.length === 3
             ? `Last 3 months: <b>${plural(s(last3, 'leads'), 'new project', 'new projects')} and ${plural(s(last3, 'offers'), 'offer', 'offers')}</b>, against ${s(before, 'leads')} and ${s(before, 'offers')} in the 3 before.`
             : '';
-        const body = `${miniBars(list, 'leads', sc, 'New projects')}
+        const leads = x => ({ title: 'New projects', sub: monthName(x.month), sections: [{ q: { what: 'deals', by: 'created', range: range(x.month + '-01', IC.lastDay(x.month)) } }] });
+        const offers = x => ({ title: 'Offers sent', sub: monthName(x.month), sections: [{ q: { what: 'deals', by: 'offer', range: range(x.month + '-01', IC.lastDay(x.month)) } }] });
+        const body = `${miniBars(list, 'leads', sc, 'New projects', '', leads)}
             <div class="ins-mini-gap"></div>
-            ${miniBars(list, 'offers', sc, 'Offers sent', xLabels(list.map((x, i) => ({ left: P((i + 0.5) / n), label: n > 12 ? monthLabel(x.month) + ' ' + x.month.slice(2, 4) : monthLabel(x.month) })).filter((x, i) => i % every === 0)))}`;
+            ${miniBars(list, 'offers', sc, 'Offers sent', xLabels(list.map((x, i) => ({ left: P((i + 0.5) / n), label: n > 12 ? monthLabel(x.month) + ' ' + x.month.slice(2, 4) : monthLabel(x.month) })).filter((x, i) => i % every === 0)), offers)}`;
         return card('ins-span-6', head('Inflow'), body, note);
     }
 
@@ -372,6 +411,7 @@
         const xs = [0, 1, 2, 3].map(i => i * (1000 - NW) / 3);
         const left = x => P(x / 1000);
         const f1 = n => n.toFixed(1);
+        const cohort = extra => ({ what: 'deals', by: 'created', range: periodRange(), ...extra });
 
         // Each block's parts, the last stage first: a block is the next one plus what stopped here.
         const parts = f.steps.map((st, i) => {
@@ -392,7 +432,7 @@
             const x = xs[i];
             const on = i < 3 ? hs[i + 1] : hs[i];
             // The part that went on, in the stage's colour; name and count in it.
-            svg += `<rect x="${f1(x)}" y="${f1(tops[i])}" width="${NW}" height="${f1(Math.max(1, on - (parts[i].length ? GAP : 0)))}" style="fill:${TONES[i]}"><title>${esc(i < 3 ? `${st.name}: ${st.reached}, ${f.steps[i + 1].reached} on to ${f.steps[i + 1].name}` : `${st.name}: ${st.reached}`)}</title></rect>`;
+            svg += `<rect x="${f1(x)}" y="${f1(tops[i])}" width="${NW}" height="${f1(Math.max(1, on - (parts[i].length ? GAP : 0)))}" style="fill:${TONES[i]}"${act({ title: st.name, sub: plural(st.reached, 'project', 'projects') + ' got this far', sections: [{ q: cohort({ minRank: i }) }] })}><title>${esc(i < 3 ? `${st.name}: ${st.reached}, ${f.steps[i + 1].reached} on to ${f.steps[i + 1].name}` : `${st.name}: ${st.reached}`)}</title></rect>`;
             const inside = on >= 44;
             html += `<span class="ins-sk-stage${inside ? '' : ' is-out'}${i >= 2 ? ' is-dark' : ''}" style="left:${left(inside ? x + NW / 2 : x + NW)};top:${f1(inside ? tops[i] + on / 2 : MID)}px">${esc(st.name)}<b>${st.reached}</b></span>`;
 
@@ -402,7 +442,7 @@
             parts[i].forEach((part, j) => {
                 const hh = h(part.n);
                 const last = j === parts[i].length - 1;
-                svg += `<rect class="ins-sk-part ${part.cls}" x="${f1(x)}" y="${f1(y)}" width="${NW}" height="${f1(Math.max(1, hh - (last ? 0 : GAP)))}"${part.key === 'open' ? ` style="fill:${TONES[i]}"` : ''}><title>${esc(part.n + ' ' + part.word + ' at ' + st.name + part.why)}</title></rect>`;
+                svg += `<rect class="ins-sk-part ${part.cls}" x="${f1(x)}" y="${f1(y)}" width="${NW}" height="${f1(Math.max(1, hh - (last ? 0 : GAP)))}"${part.key === 'open' ? ` style="fill:${TONES[i]}"` : ''}${act({ title: st.name + ', ' + part.word, sections: [{ q: cohort({ rank: i, outcomes: part.key === 'open' ? ['open'] : ['lost', 'unclear'] }) }] })}><title>${esc(part.n + ' ' + part.word + ' at ' + st.name + part.why)}</title></rect>`;
                 const label = `<b>${part.n}</b> ${esc(part.word)}`;
                 if (hh >= 18) {
                     html += `<span class="ins-sk-in ${part.cls}" style="left:${left(x + NW / 2)};top:${f1(y + (hh - (last ? 0 : GAP)) / 2)}px">${label}</span>`;
@@ -421,14 +461,14 @@
             const mx = (sx + nx) / 2;
             const t0 = tops[i + 1];
             const t1 = tops[i + 1] + hs[i + 1];
-            svg += `<path class="ins-sk-flow" d="M${f1(sx)} ${f1(tops[i])} C${f1(mx)} ${f1(tops[i])} ${f1(mx)} ${f1(t0)} ${f1(nx)} ${f1(t0)} L${f1(nx)} ${f1(t1)} C${f1(mx)} ${f1(t1)} ${f1(mx)} ${f1(tops[i] + on)} ${f1(sx)} ${f1(tops[i] + on)} Z" style="fill:${TONES[i]}"><title>${esc(f.steps[i + 1].reached + ' on to ' + f.steps[i + 1].name)}</title></path>`;
+            svg += `<path class="ins-sk-flow" d="M${f1(sx)} ${f1(tops[i])} C${f1(mx)} ${f1(tops[i])} ${f1(mx)} ${f1(t0)} ${f1(nx)} ${f1(t0)} L${f1(nx)} ${f1(t1)} C${f1(mx)} ${f1(t1)} ${f1(mx)} ${f1(tops[i] + on)} ${f1(sx)} ${f1(tops[i] + on)} Z" style="fill:${TONES[i]}"${act({ title: 'On to ' + f.steps[i + 1].name, sub: st.next === null ? '' : pct(st.next) + ' of ' + st.name, sections: [{ q: cohort({ minRank: i + 1 }) }] })}><title>${esc(f.steps[i + 1].reached + ' on to ' + f.steps[i + 1].name)}</title></path>`;
             html += `<span class="ins-sk-rate" style="left:${left(mx)};top:${f1((tops[i] + t0) / 2 + on / 2)}px"><b>${st.next === null ? '—' : pct(st.next)}</b>${st.days === null ? '' : `<small>${esc(days(st.days))}</small>`}</span>`;
         });
 
         const H = Math.ceil(bottom + 10);
         return card('ins-span-12', head('From lead to order'),
-            `<div class="ins-sk-wrap"><div class="ins-sk" style="height:${H}px" role="img" aria-label="${esc(f.steps.map(st => st.name + ' ' + st.reached).join(', '))}">
-                <svg viewBox="0 0 1000 ${H}" preserveAspectRatio="none" aria-hidden="true">${svg}</svg>
+            `<div class="ins-sk-wrap"><div class="ins-sk" style="height:${H}px" role="group" aria-label="${esc(f.steps.map(st => st.name + ' ' + st.reached).join(', '))}">
+                <svg viewBox="0 0 1000 ${H}" preserveAspectRatio="none">${svg}</svg>
                 ${html}
             </div></div>`);
     }
@@ -440,12 +480,12 @@
         let at = 0;
         const rings = shown.map(x => {
             const len = x.share * 100;
-            const html = `<circle cx="70" cy="70" r="58" pathLength="100" stroke="${x.color}" stroke-dasharray="${Math.max(0.01, len - gap).toFixed(2)} 100" stroke-dashoffset="${(-at).toFixed(2)}"><title>${esc(x.title)}</title></circle>`;
+            const html = `<circle cx="70" cy="70" r="58" pathLength="100" stroke="${x.color}" stroke-dasharray="${Math.max(0.01, len - gap).toFixed(2)} 100" stroke-dashoffset="${(-at).toFixed(2)}"${x.attrs || ''}><title>${esc(x.title)}</title></circle>`;
             at += len;
             return html;
         }).join('');
-        return `<div class="ins-donut" role="img" aria-label="${esc(shown.map(x => x.title).join(', '))}">
-            <svg viewBox="0 0 140 140" aria-hidden="true"><circle class="ins-donut-bg" cx="70" cy="70" r="58" pathLength="100"/>${rings}</svg>
+        return `<div class="ins-donut" role="group" aria-label="${esc(shown.map(x => x.title).join(', '))}">
+            <svg viewBox="0 0 140 140"><circle class="ins-donut-bg" cx="70" cy="70" r="58" pathLength="100"/>${rings}</svg>
             <span class="ins-donut-c">${center}</span>
         </div>`;
     }
@@ -458,12 +498,12 @@
         // The circle is 200 long; its upper half, from the left, is the first 100.
         const arcs = shown.map(x => {
             const len = x.share * 100;
-            const html = `<circle cx="100" cy="100" r="78" pathLength="200" stroke="${x.color}" stroke-dasharray="${Math.max(0.01, len - gap).toFixed(2)} 200" stroke-dashoffset="${(-at).toFixed(2)}"><title>${esc(x.title)}</title></circle>`;
+            const html = `<circle cx="100" cy="100" r="78" pathLength="200" stroke="${x.color}" stroke-dasharray="${Math.max(0.01, len - gap).toFixed(2)} 200" stroke-dashoffset="${(-at).toFixed(2)}"${x.attrs || ''}><title>${esc(x.title)}</title></circle>`;
             at += len;
             return html;
         }).join('');
-        return `<div class="ins-half" role="img" aria-label="${esc(shown.map(x => x.title).join(', '))}">
-            <svg viewBox="0 0 200 112" aria-hidden="true"><g transform="rotate(180 100 100)"><circle class="ins-donut-bg" cx="100" cy="100" r="78" pathLength="200" stroke-dasharray="100 200"/>${arcs}</g></svg>
+        return `<div class="ins-half" role="group" aria-label="${esc(shown.map(x => x.title).join(', '))}">
+            <svg viewBox="0 0 200 112"><g transform="rotate(180 100 100)"><circle class="ins-donut-bg" cx="100" cy="100" r="78" pathLength="200" stroke-dasharray="100 200"/>${arcs}</g></svg>
             <span class="ins-half-c">${center}</span>
         </div>`;
     }
@@ -474,14 +514,20 @@
         if (!t.rows.length) return card('ins-span-12', head('By product', sub), empty('Nothing invoiced or decided in this period.'));
         const rows = t.rows.slice().sort((a, b) => (a.name === IC.NO_PRODUCT) - (b.name === IC.NO_PRODUCT) || b.revenue - a.revenue);
         const color = r => r.color || NONE_TONE;
-        const ring = halfDonut(rows.filter(r => r.revenue > 0).map(r => ({ share: r.share || 0, color: color(r), title: r.name + ': ' + pct(r.share) + ' (' + money(r.revenue) + ')' })),
+        const pr = periodRange();
+        const detail = r => ({ title: r.name, sections: [
+            { label: 'Invoiced', q: { what: 'invoices', range: pr, product: r.name } },
+            { label: 'Won', q: { what: 'deals', by: 'decided', range: pr, outcomes: ['won'], product: r.name } },
+            { label: 'Lost', q: { what: 'deals', by: 'decided', range: pr, outcomes: ['lost'], product: r.name } }
+        ] });
+        const ring = halfDonut(rows.filter(r => r.revenue > 0).map(r => ({ share: r.share || 0, color: color(r), title: r.name + ': ' + pct(r.share) + ' (' + money(r.revenue) + ')', attrs: act(detail(r)) })),
             `<b>${esc(money(t.total.revenue))}</b><small>revenue</small>`);
         const facts = r => [
             r.decided ? `${r.won} of ${r.decided} won` : (r.won ? `${r.won} won` : ''),
             r.order ? `median order ${money(r.order)}` : '',
             r.days !== null ? `${Math.round(r.days)} days to win` : ''
         ].filter(Boolean).join(', ');
-        const tiles = rows.map(r => `<li class="ins-pt-tile${r.name === IC.NO_PRODUCT ? ' is-none' : ''}">
+        const tiles = rows.map(r => `<li class="ins-pt-tile${r.name === IC.NO_PRODUCT ? ' is-none' : ''}"${act(detail(r))}>
             <span class="ins-pt-n">${sw(color(r))}<span>${esc(r.name)}</span></span>
             <span class="ins-pt-v">${esc(money(r.revenue))}${r.revenue > 0 && r.share !== null ? `<small>${pct(r.share)}</small>` : ''}</span>
             ${facts(r) ? `<span class="ins-pt-s">${esc(facts(r))}</span>` : ''}
@@ -517,9 +563,9 @@
             : '';
         const body = `
             <div class="ins-chart is-two-rows">
-                <div class="ins-plot" style="height:200px" role="img" aria-label="Average order per quarter">
+                <div class="ins-plot" style="height:200px" role="group" aria-label="Average order per quarter">
                     ${grid(sc, money)}
-                    ${qs.map((q, i) => (q.n ? `<span class="ins-col is-wide${q.inPeriod ? '' : ' is-prev'}${q.partial ? ' is-part' : ''}" style="left:${P((i + 0.5) / n)};height:${P(q.value / sc.max)}" title="${esc(q.label + ' ' + q.year + ': ' + money(q.value) + ' on average, ' + plural(q.n, 'order', 'orders') + (q.partial ? ' so far' : ''))}"></span>
+                    ${qs.map((q, i) => (q.n ? `<span class="ins-col is-wide${q.inPeriod ? '' : ' is-prev'}${q.partial ? ' is-part' : ''}" style="left:${P((i + 0.5) / n)};height:${P(q.value / sc.max)}" title="${esc(q.label + ' ' + q.year + ': ' + money(q.value) + ' on average, ' + plural(q.n, 'order', 'orders') + (q.partial ? ' so far' : ''))}"${act({ title: 'Orders ' + q.label + ' ' + q.year, sub: money(q.value) + ' on average', sections: [{ q: { what: 'deals', by: 'decided', range: quarterRange(q.quarter), order: true } }] })}></span>
                         <span class="ins-cap${q.inPeriod ? '' : ' is-muted'}" style="left:${P((i + 0.5) / n)};bottom:${P(q.value / sc.max)}">${esc(money(q.value))}</span>` : '')).join('')}
                     ${xLabels(qs.map((q, i) => ({ left: P((i + 0.5) / n), label: q.label })))}
                     ${xLabels(years.map(y => ({ left: P(((y.from + y.to) / 2 + 0.5) / n), label: y.year, cls: 'is-y2' })))}
@@ -543,12 +589,13 @@
         const prevName = p.kind === 'year' ? String(p.year - 1) : 'before';
         // Less of the revenue with the biggest customers is good: less depends on them.
         const shareSub = (cur, prev) => trend(cur, prev, pct, true);
+        const custs = (title, which) => act({ title, sections: [{ q: { what: 'customers', range: periodRange(), which, prev: p.prev ? range(p.prev.start, p.prev.end) : null } }] });
         return `<div class="ins-kpis is-five ins-span-12">
-            ${kpi('Customers', String(c.customers), trend(c.customers, c.customersPrev, String))}
-            ${kpi('New', String(c.newCount), c.newShare !== null ? `${pct(c.newShare)} of revenue` : '')}
-            ${kpi('Bought again', c.prevCount ? `${c.again}<small>of ${c.prevCount}</small>` : '—', c.prevCount ? `Customers from ${prevName}` : 'No customers before')}
-            ${kpi('Biggest customer', pct(c.shares.top1), shareSub(c.shares.top1, c.sharesPrev ? c.sharesPrev.top1 : null))}
-            ${kpi('Top 3 customers', pct(c.shares.top3), shareSub(c.shares.top3, c.sharesPrev ? c.sharesPrev.top3 : null))}
+            ${kpi('Customers', String(c.customers), trend(c.customers, c.customersPrev, String), '', custs('Customers', 'all'))}
+            ${kpi('New', String(c.newCount), c.newShare !== null ? `${pct(c.newShare)} of revenue` : '', '', custs('New customers', 'new'))}
+            ${kpi('Bought again', c.prevCount ? `${c.again}<small>of ${c.prevCount}</small>` : '—', c.prevCount ? `Customers from ${prevName}` : 'No customers before', '', c.prevCount ? custs('Bought again', 'again') : '')}
+            ${kpi('Biggest customer', pct(c.shares.top1), shareSub(c.shares.top1, c.sharesPrev ? c.sharesPrev.top1 : null), '', custs('Customers by revenue', 'all'))}
+            ${kpi('Top 3 customers', pct(c.shares.top3), shareSub(c.shares.top3, c.sharesPrev ? c.sharesPrev.top3 : null), '', custs('Customers by revenue', 'all'))}
         </div>`;
     }
 
@@ -561,8 +608,8 @@
 
     function shareRing(slices, rest, center, extra) {
         const total = slices.concat(rest ? [rest] : []).concat(extra ? [extra] : []);
-        const ring = donut(total.map(x => ({ share: x.share || 0, color: x.color, title: x.name + ': ' + pct(x.share) + ' (' + money(x.net) + ')' })), center);
-        const row = (x, cls) => `<li class="ins-sl${cls || ''}">
+        const ring = donut(total.map(x => ({ share: x.share || 0, color: x.color, title: x.name + ': ' + pct(x.share) + ' (' + money(x.net) + ')', attrs: x.drill ? act(x.drill) : '' })), center);
+        const row = (x, cls) => `<li class="ins-sl${cls || ''}"${x.drill ? act(x.drill) : ''}>
             <span class="ins-sl-n">${sw(x.color)}${x.nameHtml || `<span>${esc(x.name)}</span>`}</span>
             <span class="ins-sl-v">${esc(money(x.net))}<small>${pct(x.share)}</small></span>
             ${x.after ? `<span class="ins-sl-a">${x.after}</span>` : ''}
@@ -582,8 +629,10 @@
         const whole = paying.reduce((t, x) => t + x.net, 0);
         // A fifth customer gets no colour of its own: four, and the rest together.
         const own = paying.length <= SLICES.length + 1 ? paying.length : SLICES.length;
+        const pr = periodRange();
+        const ofCustomer = x => ({ title: x.name, sections: [{ q: { what: 'invoices', range: pr, customer: x.key } }] });
         const slices = paying.slice(0, Math.min(own, SLICES.length)).map((x, i) => ({
-            name: x.name, net: x.net, share: x.net / whole, color: SLICES[i],
+            name: x.name, net: x.net, share: x.net / whole, color: SLICES[i], drill: ofCustomer(x),
             nameHtml: companyName(x.name, x.companyId) + (x.isNew ? '<span class="ins-chip">New</span>' : '')
         }));
         const others = paying.slice(slices.length);
@@ -592,6 +641,7 @@
             name: others.length === 1 ? others[0].name : plural(others.length, 'other', 'others'),
             nameHtml: others.length === 1 ? companyName(others[0].name, others[0].companyId) : null,
             net: restNet, share: restNet / whole, color: 'var(--ins-rest)',
+            drill: others.length === 1 ? ofCustomer(others[0]) : { title: plural(others.length, 'other customer', 'other customers'), sections: [{ q: { what: 'invoices', range: pr, customers: others.map(x => x.key) } }] },
             items: others.length > 1 ? others.map(x => ({ name: x.name, net: x.net, nameHtml: companyName(x.name, x.companyId) })) : null
         } : null;
         return card('ins-span-6', head('Revenue by customer', sub),
@@ -605,13 +655,15 @@
         const total = list.reduce((s, x) => s + x.returning + x.fresh, 0);
         const fresh = list.reduce((s, x) => s + x.fresh, 0);
         const body = `<div class="ins-chart">
-            <div class="ins-plot" style="height:250px" role="img" aria-label="Revenue per quarter from returning and new customers">
+            <div class="ins-plot" style="height:250px" role="group" aria-label="Revenue per quarter from returning and new customers">
                 ${grid(sc, money)}
                 ${list.map((x, i) => {
                     const r = Math.max(0, x.returning) / sc.max;
                     const f = Math.max(0, x.fresh) / sc.max;
-                    return `<span class="ins-col is-navy${f > 0 ? ' is-flat' : ''}" style="left:${P((i + 0.5) / n)};height:${P(r)};width:28px" title="${esc(x.label + ', returning: ' + money(x.returning))}"></span>`
-                        + (f > 0 ? `<span class="ins-col is-light" style="left:${P((i + 0.5) / n)};bottom:calc(${P(r)} + ${r > 0 ? 2 : 0}px);height:calc(${P(f)} - ${r > 0 ? 2 : 0}px);width:28px" title="${esc(x.label + ', new: ' + money(x.fresh))}"></span>` : '');
+                    const qr = clampTo(quarterRange(x.quarter), periodRange());
+                    const which = returning => act({ title: x.label + ', ' + (returning ? 'returning' : 'new'), sections: [{ q: { what: 'invoices', range: qr, returning, since: quarterRange(x.quarter).start } }] });
+                    return `<span class="ins-col is-navy${f > 0 ? ' is-flat' : ''}" style="left:${P((i + 0.5) / n)};height:${P(r)};width:28px" title="${esc(x.label + ', returning: ' + money(x.returning))}"${r > 0 ? which(true) : ''}></span>`
+                        + (f > 0 ? `<span class="ins-col is-light" style="left:${P((i + 0.5) / n)};bottom:calc(${P(r)} + ${r > 0 ? 2 : 0}px);height:calc(${P(f)} - ${r > 0 ? 2 : 0}px);width:28px" title="${esc(x.label + ', new: ' + money(x.fresh))}"${which(false)}></span>` : '');
                 }).join('')}
                 ${xLabels(list.map((x, i) => ({ left: P((i + 0.5) / n), label: x.label })))}
             </div></div>`;
@@ -641,7 +693,8 @@
         const max = Math.max.apply(null, g.rows.reduce((list, r) => list.concat(r.values), []).concat([1]));
         const bars = r => r.values.map((v, i) => {
             const zero = Math.abs(v) < 0.005;
-            return `<span class="ins-gr-line" title="${esc(r.name + ', ' + yearName(g.years[i]) + ': ' + (zero ? 'nothing' : money(v)))}">
+            const y = g.years[i];
+            return `<span class="ins-gr-line" title="${esc(r.name + ', ' + yearName(y) + ': ' + (zero ? 'nothing' : money(v)))}"${zero ? '' : act({ title: r.name, sub: yearName(y), sections: [{ q: { what: 'invoices', range: range(y.start, y.end), customer: r.key } }] })}>
                 ${zero ? '' : `<span class="ins-gr-b${i < n - 1 ? ' is-prev' : ''}" style="width:calc((100% - 72px) * ${(Math.max(0, v) / max).toFixed(4)})"></span>`}
                 <span class="ins-gr-v${zero ? ' is-zero' : ''}${i < n - 1 ? ' is-prev' : ''}">${zero ? '—' : esc(money(v))}</span>
             </span>`;
@@ -655,7 +708,7 @@
         const changeTitle = lastYear.running ? `${lastYear.year} so far against ${lastYear.year - 1} to the same day` : `${lastYear.year} against ${lastYear.year - 1}`;
         const total = `<div class="ins-gr is-total">
             <span class="ins-gr-n">${esc(g.more ? `All customers (${g.more} more)` : 'All customers')}</span>
-            <span class="ins-gr-sum">${g.totals.map((v, i) => `<span${i < n - 1 ? ' class="is-prev"' : ''}>${esc(yearName(g.years[i]))} <b>${esc(money(v))}</b></span>`).join('')}</span>
+            <span class="ins-gr-sum">${g.totals.map((v, i) => `<span${i < n - 1 ? ' class="is-prev"' : ''}${act({ title: 'All customers', sub: yearName(g.years[i]), sections: [{ q: { what: 'invoices', range: range(g.years[i].start, g.years[i].end) } }] })}>${esc(yearName(g.years[i]))} <b>${esc(money(v))}</b></span>`).join('')}</span>
             ${n > 1 ? `<span class="ins-gr-c" title="${esc(changeTitle)}">${changeOf({ change: g.change })}</span>` : ''}
         </div>`;
         const keys = legend(g.years.map((y, i) => [sw(i < n - 1 ? 'var(--ins-prev)' : 'var(--c-accent)'), yearName(y)]));
@@ -675,16 +728,16 @@
         });
         const last = qs.map((q, i) => [q, i]).filter(([q]) => q.days !== null).pop();
         const body = `<div class="ins-chart is-two-rows" style="margin-left:58px">
-            <div class="ins-plot" style="height:150px" role="img" aria-label="Median days to payment per quarter">
+            <div class="ins-plot" style="height:150px" role="group" aria-label="Median days to payment per quarter">
                 ${grid(sc, v => v + ' days')}
-                ${qs.map((q, i) => q.days === null ? '' : `<span class="ins-col${q.inPeriod ? '' : ' is-prev'}" style="left:${P((i + 0.5) / n)};height:${P(q.days / sc.max)};width:16px" title="${esc(q.label + ' ' + q.year + ': ' + days(q.days) + ', ' + plural(q.n, 'invoice', 'invoices'))}"></span>`).join('')}
+                ${qs.map((q, i) => q.days === null ? '' : `<span class="ins-col${q.inPeriod ? '' : ' is-prev'}" style="left:${P((i + 0.5) / n)};height:${P(q.days / sc.max)};width:16px" title="${esc(q.label + ' ' + q.year + ': ' + days(q.days) + ', ' + plural(q.n, 'invoice', 'invoices'))}"${act({ title: 'Paid ' + q.label + ' ' + q.year, sub: days(q.days) + ' median', sections: [{ q: { what: 'invoices', range: quarterRange(q.quarter), paid: true } }] })}></span>`).join('')}
                 ${last ? `<span class="ins-cap" style="left:${P((last[1] + 0.5) / n)};bottom:${P(last[0].days / sc.max)}">${Math.round(last[0].days)}</span>` : ''}
                 ${xLabels(qs.map((q, i) => ({ left: P((i + 0.5) / n), label: q.label })))}
                 ${xLabels(years.map(y => ({ left: P(((y.from + y.to) / 2 + 0.5) / n), label: y.year, cls: 'is-y2' })))}
             </div></div>
             <ul class="ins-list">
-                <li><span>Paid late or overdue</span><span>${p.late} of ${p.count}</span></li>
-                ${p.slowest.map((s, i) => `<li><span>${i ? '' : 'Slowest: '}${s.companyId ? `<button type="button" class="ins-name" data-company="${s.companyId}">${esc(s.name)}</button>` : esc(s.name)}</span><span>${esc(days(s.days))}</span></li>`).join('')}
+                <li${p.late ? act({ title: 'Paid late or overdue', sections: [{ q: { what: 'invoices', range: periodRange(), late: true } }] }) : ''}><span>Paid late or overdue</span><span>${p.late} of ${p.count}</span></li>
+                ${p.slowest.map((s, i) => `<li${act({ title: s.name, sub: days(s.days) + ' median', sections: [{ q: { what: 'invoices', range: periodRange(), customer: s.key, paid: true } }] })}><span>${i ? '' : 'Slowest: '}${s.companyId ? `<button type="button" class="ins-name" data-company="${s.companyId}">${esc(s.name)}</button>` : esc(s.name)}</span><span>${esc(days(s.days))}</span></li>`).join('')}
             </ul>`;
         return card('ins-span-4', head('Days to payment', 'Median'), body);
     }
@@ -699,13 +752,16 @@
         const p = state.parts.period;
         const vs = p.prev ? (p.kind === 'year' ? (p.year - 1) + (p.running ? ' to the same day' : '') : 'the 12 months before') : '';
         const own = s.rows.length <= SLICES.length + 1 ? s.rows.length : SLICES.length;
-        const slice = (r, color) => Object.assign({}, r, { color, after: p.prev ? changeOf(r) : '' });
+        const pr = periodRange();
+        const ofSector = r => ({ title: r.name, sections: [{ q: { what: 'invoices', range: pr, sector: r.name } }] });
+        const slice = (r, color) => Object.assign({}, r, { color, after: p.prev ? changeOf(r) : '', drill: ofSector(r) });
         const slices = s.rows.slice(0, Math.min(own, SLICES.length)).map((r, i) => slice(r, SLICES[i]));
         const others = s.rows.slice(slices.length);
         const restNet = others.reduce((t, x) => t + x.net, 0);
         const rest = others.length === 1 ? slice(others[0], 'var(--ins-rest)')
-            : others.length ? { name: plural(others.length, 'other sector', 'other sectors'), net: restNet, share: restNet / s.total, color: 'var(--ins-rest)', items: others } : null;
-        const none = s.none ? Object.assign({}, s.none, { color: NONE_TONE }) : null;
+            : others.length ? { name: plural(others.length, 'other sector', 'other sectors'), net: restNet, share: restNet / s.total, color: 'var(--ins-rest)', items: others,
+                drill: { title: plural(others.length, 'other sector', 'other sectors'), sections: [{ q: { what: 'invoices', range: pr, sectors: others.map(x => x.name) } }] } } : null;
+        const none = s.none ? Object.assign({}, s.none, { color: NONE_TONE, drill: ofSector(s.none) }) : null;
         return card('ins-span-6', head('By sector', vs ? `Change on ${vs}` : ''),
             shareRing(slices, rest, `<b>${esc(money(s.total))}</b><small>${plural(s.rows.length, 'sector', 'sectors')}</small>`, none),
             none && none.share >= 0.2 ? `<b>${pct(none.share)}</b> of the revenue comes from companies without a sector.` : '');
@@ -720,6 +776,146 @@
             ${newReturningCard(parts.newReturning)}
             ${paymentsCard(parts.payments)}`;
     }
+
+    // ------------------------------------------------------------------
+    // Details: what a part of a chart is made of
+    // ------------------------------------------------------------------
+
+    const OUTCOME = { won: ['Won', 'is-won'], lost: ['Lost', 'is-lost'], open: ['Open', ''], unclear: ['Archived', ''] };
+    const DRILL_MAX = 60;
+    let pop = null;
+
+    function drillSummary(r) {
+        const n = r.items.length;
+        if (r.what === 'invoices') return plural(n, 'invoice', 'invoices') + (n ? ', ' + money(r.total) : '');
+        if (r.what === 'deals') return plural(n, 'project', 'projects') + (r.total ? ', ' + money(r.total) : '');
+        return plural(n, 'customer', 'customers') + (n ? ', ' + money(r.total) : '');
+    }
+
+    /** One line: who or what on the left with a line below, the amount on the right. A line that can open a sheet is a button. */
+    function drillRow(r, x) {
+        let open = '';
+        let main = '';
+        let below = '';
+        let value = '';
+        let side = '';
+        if (r.what === 'invoices') {
+            open = x.projectLive ? ` data-project="${x.projectId}"` : x.companyId ? ` data-company="${x.companyId}"` : '';
+            main = esc(x.customerName);
+            below = [x.projectName, x.number, F.date(x.date, { year: true })].filter(Boolean).map(esc).join(', ');
+            value = esc(money(x.net));
+            side = x.days !== null && x.days !== undefined ? esc(days(x.days)) : '';
+        } else if (r.what === 'deals') {
+            const [word, cls] = OUTCOME[x.outcome] || ['', ''];
+            open = x.live ? ` data-project="${x.id}"` : '';
+            main = esc(x.name);
+            below = [x.companies.join(', '), x.product].filter(Boolean).map(esc).join(', ');
+            value = x.budget ? esc(money(x.budget)) : F.EMPTY;
+            side = `<span class="ins-pop-st ${cls}">${esc(word)}</span>`;
+        } else {
+            open = x.companyId ? ` data-company="${x.companyId}"` : '';
+            main = esc(x.name) + (x.isNew ? '<span class="ins-chip">New</span>' : '');
+            value = esc(money(x.net));
+            side = x.share !== null ? esc(pct(x.share)) : '';
+        }
+        const inner = `<span class="ins-pop-main"><span class="ins-pop-n">${main}</span>${below ? `<small>${below}</small>` : ''}</span>
+            <span class="ins-pop-v">${value}${side ? `<small>${side}</small>` : ''}</span>`;
+        return open
+            ? `<li><button type="button" class="ins-pop-row"${open}>${inner}</button></li>`
+            : `<li><div class="ins-pop-row is-static">${inner}</div></li>`;
+    }
+
+    function drillHtml(desc) {
+        const sections = desc.sections.map(sec => ({ label: sec.label, r: IC.drill(state.data, sec.q) }));
+        const many = sections.length > 1;
+        const shown = many ? sections.filter(x => x.r.items.length) : sections;
+        const sub = desc.sub || (many ? '' : drillSummary(sections[0].r));
+        const body = !shown.length || shown.every(x => !x.r.items.length)
+            ? '<p class="ins-pop-empty">Nothing here</p>'
+            : shown.map(x => `<section class="ins-pop-sec">
+                ${many || x.label ? `<h4 class="ins-pop-h"><span>${esc(x.label || '')}</span><span>${esc(drillSummary(x.r))}</span></h4>` : ''}
+                ${!many && desc.sub ? `<p class="ins-pop-sum">${esc(drillSummary(x.r))}</p>` : ''}
+                <ul class="ins-pop-list">${x.r.items.slice(0, DRILL_MAX).map(it => drillRow(x.r, it)).join('')}</ul>
+                ${x.r.items.length > DRILL_MAX ? `<p class="ins-pop-more">and ${x.r.items.length - DRILL_MAX} more</p>` : ''}
+            </section>`).join('');
+        return `<div class="ins-pop-head">
+                <div><h3 class="ins-pop-t" id="insPopTitle">${esc(desc.title)}</h3>${sub ? `<p class="ins-pop-s">${esc(sub)}</p>` : ''}</div>
+                <button type="button" class="ins-pop-x" data-pop-close aria-label="Close">&times;</button>
+            </div>
+            <div class="ins-pop-body">${body}</div>`;
+    }
+
+    /** Shows the details of a part of a chart beside the point clicked (or the part itself). */
+    function openDrill(el, point) {
+        const desc = drills[Number(el.dataset.drill)];
+        if (!desc || !state.data) return;
+        closeDrill();
+        pop = document.createElement('div');
+        pop.className = 'ins-pop';
+        pop.setAttribute('role', 'dialog');
+        pop.setAttribute('aria-labelledby', 'insPopTitle');
+        pop.innerHTML = drillHtml(desc);
+        pop.origin = el;
+        el.classList.add('is-picked');
+        document.body.appendChild(pop);
+
+        const box = el.getBoundingClientRect();
+        const x = point ? point.x : box.left + box.width / 2;
+        const y = point ? point.y : box.top + box.height / 2;
+        const w = pop.offsetWidth;
+        const h = pop.offsetHeight;
+        const vw = document.documentElement.clientWidth;
+        const vh = window.innerHeight;
+        let left = Math.min(Math.max(8, x + 14), vw - w - 8);
+        if (x + 14 + w > vw - 8 && x - 14 - w >= 8) left = x - 14 - w;
+        let top = Math.min(Math.max(8, y - 24), vh - h - 8);
+        pop.style.left = left + 'px';
+        pop.style.top = Math.max(8, top) + 'px';
+        const first = pop.querySelector('.ins-pop-row:not(.is-static), .ins-pop-x');
+        if (first && !point) first.focus({ preventScroll: true });
+
+        pop.addEventListener('click', e => {
+            if (e.target.closest('[data-pop-close]')) {
+                closeDrill(true);
+                return;
+            }
+            const project = e.target.closest('[data-project]');
+            const company = e.target.closest('[data-company]');
+            if (project && window.CRM) {
+                closeDrill();
+                window.CRM.openProjectOverview(Number(project.dataset.project));
+            } else if (company && window.CRMCompany) {
+                closeDrill();
+                window.CRMCompany.open(Number(company.dataset.company));
+            }
+        });
+    }
+
+    function closeDrill(focusBack) {
+        if (!pop) return;
+        const origin = pop.origin;
+        pop.remove();
+        pop = null;
+        if (origin) {
+            origin.classList.remove('is-picked');
+            if (focusBack && origin.isConnected) origin.focus({ preventScroll: true });
+        }
+    }
+
+    // Outside the details, Escape, scrolling or a new size: they close.
+    document.addEventListener('mousedown', e => {
+        if (pop && !pop.contains(e.target) && !(pop.origin && pop.origin.contains(e.target))) closeDrill();
+    }, true);
+    document.addEventListener('keydown', e => {
+        if (pop && e.key === 'Escape') {
+            e.stopPropagation();
+            closeDrill(true);
+        }
+    }, true);
+    document.addEventListener('scroll', e => {
+        if (pop && !pop.contains(e.target)) closeDrill();
+    }, true);
+    window.addEventListener('resize', () => closeDrill());
 
     // ------------------------------------------------------------------
     // The page
@@ -749,6 +945,8 @@
         if (!options.includes(state.period)) state.period = options[0];
         state.parts = IC.compute(state.data, state.period, state.reasons);
         renderTools();
+        closeDrill();
+        drills = [];
         const html = state.view === 'sales' ? renderSales(state.parts)
             : state.view === 'customers' ? renderCustomers(state.parts)
                 : renderOverview(state.parts);
@@ -845,9 +1043,22 @@
             const project = e.target.closest('[data-project]');
             const company = e.target.closest('[data-company]');
             const go = e.target.closest('[data-goto]');
+            const drill = e.target.closest('[data-drill]');
             if (project && window.CRM) window.CRM.openProjectOverview(Number(project.dataset.project));
             else if (company && window.CRMCompany) window.CRMCompany.open(Number(company.dataset.company));
             else if (go) goto(go.dataset.goto);
+            else if (drill) {
+                // A second click on the same part closes it again.
+                if (pop && pop.origin === drill) closeDrill();
+                else openDrill(drill, { x: e.clientX, y: e.clientY });
+            }
+        });
+        els.page.addEventListener('keydown', e => {
+            const drill = e.target.closest('[data-drill]');
+            if (drill && (e.key === 'Enter' || e.key === ' ')) {
+                e.preventDefault();
+                openDrill(drill, null);
+            }
         });
         return true;
     }

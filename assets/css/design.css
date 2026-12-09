@@ -15976,3 +15976,117 @@ button.fin-sc-dot:focus-visible {
     .ptl-grid { --ptl-col: 60px; }
     .ptl-content { height: 100%; }
 }
+
+/* ==========================================================================
+   50. Insights: every part of a chart opens its details (09.12.2026)
+   A bar, slice, block, month or tile with data-drill shows on hover that
+   it can be clicked; the details open beside the click (insights.js).
+   ========================================================================== */
+
+#insPage [data-drill] { cursor: pointer; }
+#insPage [data-drill]:focus-visible { outline: 2px solid var(--c-accent); outline-offset: 2px; }
+#insPage :is(.ins-col, .ins-mseg)[data-drill]:is(:hover, .is-picked) { filter: brightness(1.12) saturate(1.05); }
+#insPage :is(rect, path)[data-drill]:is(:hover, .is-picked) { filter: brightness(1.08); }
+#insPage .ins-sk-flow[data-drill].is-picked { opacity: 0.5; }
+#insPage .ins-donut circle[data-drill].is-picked { stroke-width: 22; }
+#insPage .ins-half circle[data-drill].is-picked { stroke-width: 24; }
+#insPage svg [data-drill]:focus-visible { outline: none; filter: brightness(1.12); }
+
+/* Labels drawn over the funnel's blocks let the click through to them. */
+#insPage .ins-sk-stage, #insPage .ins-sk-rate { pointer-events: none; }
+
+/* Tiles, rows and lines that open details: a quiet tint under the pointer. */
+#insPage .ins-kpi.is-act { transition: background-color var(--dur-1) var(--ease); }
+#insPage .ins-kpi.is-act:is(:hover, .is-picked) { background: color-mix(in srgb, var(--c-tint-3) 70%, var(--c-surface)); }
+#insPage :is(.ins-sl, .ins-list li, .ins-pt-tile)[data-drill] { border-radius: var(--r-sm); transition: background-color var(--dur-1) var(--ease); }
+#insPage :is(.ins-sl, .ins-list li)[data-drill]:is(:hover, .is-picked) { background: var(--c-tint-3); box-shadow: -6px 0 0 var(--c-tint-3), 6px 0 0 var(--c-tint-3); }
+#insPage .ins-pt-tile[data-drill]:is(:hover, .is-picked) { background: var(--c-tint-3); }
+#insPage .ins-gr-line[data-drill]:is(:hover, .is-picked) .ins-gr-b { filter: brightness(1.12); }
+#insPage .ins-gr-sum > [data-drill]:is(:hover, .is-picked) { color: var(--c-ink); text-decoration: underline; text-underline-offset: 3px; }
+
+/* Revenue added up: a month is a column; under the pointer it tints, its point shows. */
+.ins-xcol { position: absolute; top: 0; bottom: 0; z-index: 1; border-radius: var(--r-sm); }
+.ins-xcol:is(:hover, .is-picked, :focus-visible) { background: color-mix(in srgb, var(--c-accent) 7%, transparent); }
+.ins-xdot { position: absolute; width: 10px; height: 10px; border-radius: 50%; transform: translate(-50%, -50%); background: var(--c-accent); box-shadow: 0 0 0 2px var(--c-surface); opacity: 0; pointer-events: none; }
+.ins-xcol:is(:hover, .is-picked, :focus-visible) .ins-xdot { opacity: 1; }
+
+/* ---- The details ---- */
+
+.ins-pop {
+    position: fixed;
+    z-index: 900;
+    display: flex;
+    flex-direction: column;
+    width: min(400px, calc(100vw - 16px));
+    max-height: min(480px, calc(100dvh - 16px));
+    background: var(--c-surface);
+    border: 1px solid var(--c-line);
+    border-radius: var(--r-xl); corner-shape: var(--squircle-shape);
+    box-shadow: var(--e-4);
+    animation: dsDialogIn var(--dur-2) var(--ease) both;
+}
+
+.ins-pop-head {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 14px 12px 10px 18px;
+    border-bottom: 1px solid var(--c-line-2);
+}
+
+.ins-pop-t { margin: 0; font: 700 var(--t-md)/1.3 var(--font); color: var(--c-ink); }
+.ins-pop-s { margin: 2px 0 0; font-size: var(--t-xs); color: var(--c-ink-3); }
+
+.ins-pop-x {
+    flex: none;
+    width: 30px;
+    height: 30px;
+    margin: -4px 0 0;
+    padding: 0;
+    border: 0;
+    border-radius: var(--r-full); corner-shape: round;
+    background: transparent;
+    color: var(--c-ink-3);
+    font-size: 20px;
+    line-height: 1;
+    cursor: pointer;
+}
+.ins-pop-x:hover { background: var(--c-tint-3); color: var(--c-ink); }
+
+.ins-pop-body { overflow: auto; padding: 6px 8px 10px; overscroll-behavior: contain; }
+.ins-pop-sec + .ins-pop-sec { margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--c-line-2); }
+.ins-pop-h { display: flex; justify-content: space-between; gap: 12px; margin: 4px 10px 4px; font: 600 var(--t-xs)/1.4 var(--font); color: var(--c-ink-2); }
+.ins-pop-h span:last-child { font-weight: 500; color: var(--c-ink-3); }
+.ins-pop-sum { margin: 2px 10px 4px; font-size: var(--t-xs); color: var(--c-ink-3); }
+.ins-pop-list { margin: 0; padding: 0; list-style: none; }
+
+.ins-pop-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 12px;
+    width: 100%;
+    padding: 7px 10px;
+    border: 0;
+    border-radius: var(--r-md); corner-shape: var(--squircle-shape);
+    background: transparent;
+    font: inherit;
+    text-align: left;
+    color: var(--c-ink);
+}
+button.ins-pop-row { cursor: pointer; }
+button.ins-pop-row:hover, button.ins-pop-row:focus-visible { background: var(--c-tint-3); outline: none; }
+
+.ins-pop-main { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+.ins-pop-n { display: flex; align-items: center; gap: 6px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 600 var(--t-sm)/1.35 var(--font); }
+.ins-pop-main small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--t-xs); color: var(--c-ink-3); }
+.ins-pop-v { display: flex; flex-direction: column; align-items: flex-end; gap: 1px; font: 600 var(--t-sm)/1.35 var(--font); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.ins-pop-v small { font-size: var(--t-xs); font-weight: 500; color: var(--c-ink-3); }
+.ins-pop-st.is-won { color: var(--c-success-ink); }
+.ins-pop-st.is-lost { color: var(--c-danger-ink); }
+.ins-pop-empty, .ins-pop-more { margin: 10px; font-size: var(--t-sm); color: var(--c-ink-3); }
+
+@media (max-width: 700px) {
+    .ins-pop { left: 8px !important; right: 8px; top: auto !important; bottom: 8px; width: auto; max-height: 70dvh; }
+}
