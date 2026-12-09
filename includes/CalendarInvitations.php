@@ -707,7 +707,8 @@ final class CalendarInvitations
                 . '<tr><td style="padding:6px 0 0;color:#5C6A84;font-size:12px;line-height:1.5;">Ein Klick öffnet eine fertige Antwort-Mail, die Sie nur noch senden. '
                 . 'Oder Sie antworten direkt in Ihrem Kalenderprogramm.</td></tr>';
         }
-        $title = $cancelled ? '<span style="text-decoration:line-through;">' . $e($facts['title']) . '</span>' : $e($facts['title']);
+        // Cancelled: struck through, in the company's red.
+        $title = $cancelled ? '<span style="text-decoration:line-through;color:#D76262;">' . $e($facts['title']) . '</span>' : $e($facts['title']);
 
         return '<!DOCTYPE html><html lang="de"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>' . $e($facts['title']) . '</title></head>'
             . '<body style="margin:0;padding:0;background:#EEEEEE;font-family:-apple-system,BlinkMacSystemFont,\'Segoe UI\',Helvetica,Arial,sans-serif;">'
