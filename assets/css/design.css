@@ -16090,3 +16090,39 @@ button.ins-pop-row:hover, button.ins-pop-row:focus-visible { background: var(--c
 @media (max-width: 700px) {
     .ins-pop { left: 8px !important; right: 8px; top: auto !important; bottom: 8px; width: auto; max-height: 70dvh; }
 }
+
+/* ==========================================================================
+   51. A project without a product (09.12.2026)
+   Where the product chip would be - the project sheet, the meeting and
+   Claude windows - a dashed chip in the gold of "look at this" says it
+   is missing; a click edits the project with the product field ready.
+   ========================================================================== */
+
+.product-missing {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    height: auto;
+    padding: 1px 9px;
+    border: 1px dashed color-mix(in srgb, var(--c-warning) 75%, var(--c-surface));
+    border-radius: 999px; corner-shape: round;
+    background: color-mix(in srgb, var(--c-warning) 7%, var(--c-surface));
+    color: var(--c-warning-ink);
+    font: 600 var(--t-xs)/1.5 var(--font);
+    white-space: nowrap;
+    cursor: pointer;
+    transition: background-color var(--dur-1) var(--ease);
+}
+
+/* An empty ring where the product's dot would be. */
+.product-missing::before {
+    content: '';
+    width: 7px;
+    height: 7px;
+    box-sizing: border-box;
+    border: 1.5px solid currentColor;
+    border-radius: 50%;
+}
+
+.product-missing:hover { background: var(--c-warning-soft); }
+.product-missing:focus-visible { outline: 2px solid var(--c-accent); outline-offset: 2px; }

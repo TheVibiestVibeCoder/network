@@ -450,8 +450,9 @@
             if (!project) return true;
             // "Add" (contacts) opens the sheet to pick someone; "Edit" goes
             // straight to editing and comes back here once saved.
-            const editing = target.closest('[data-meeting-open-project]').dataset.mode === 'edit';
-            overSheet(crm => crm.openProjectOverview(project.id, editing ? { edit: true, closeAfterEdit: true } : {}), host);
+            const button = target.closest('[data-meeting-open-project]');
+            const editing = button.dataset.mode === 'edit';
+            overSheet(crm => crm.openProjectOverview(project.id, editing ? { edit: true, closeAfterEdit: true, focus: button.dataset.focus || null } : {}), host);
         } else if (target.closest('[data-meeting-open-todo]')) {
             const id = Number(target.closest('[data-meeting-open-todo]').dataset.meetingOpenTodo);
             overSheet(crm => crm.openTodoDetail(id), host);
@@ -846,6 +847,9 @@
                     ${fact('Responsible', p.assigned_to_name
                         ? `<span class="meeting-person">${personChip(p.assigned_to, p.assigned_to_name)}${escapeHtml(p.assigned_to_name)}</span>`
                         : 'Nobody')}
+                    ${fact('Product', p.product
+                        ? `<span class="product-chip" data-product="${escapeHtml(p.product)}">${escapeHtml(p.product)}</span>`
+                        : '<button type="button" class="product-missing" data-meeting-open-project data-mode="edit" data-focus="product" title="No product yet - pick one">No product</button>')}
                     ${fact('Budget', escapeHtml(budget || '—'))}
                     ${fact('Chance', escapeHtml(p.success_chance !== null ? p.success_chance + '%' : '—'))}
                     ${fact('Start', escapeHtml(p.start_date ? formatDate(p.start_date) : '—'))}
@@ -935,7 +939,7 @@
                 <div class="overview-section">
                     <div class="ov-section-head"><h3 class="overview-section-title">Project</h3></div>
                     <div class="overview-details">
-                        ${fact('Stage', '80px')}${fact('Responsible', '110px')}${fact('Budget', '96px')}
+                        ${fact('Stage', '80px')}${fact('Responsible', '110px')}${fact('Product', '84px')}${fact('Budget', '96px')}
                         ${fact('Chance', '36px')}${fact('Start', '84px')}${fact('End', '84px')}
                         <div class="overview-detail-item full-width">
                             <span class="detail-label">Description</span>

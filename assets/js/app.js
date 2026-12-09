@@ -4722,6 +4722,13 @@
     }
 
     /**
+     * Where a project has no product yet: a dashed gold chip that says it is
+     * missing; a click edits the project with the product field ready.
+     * The same chip in the meeting and Claude windows (meeting.js).
+     */
+    const PRODUCT_MISSING = '<button type="button" class="product-missing" data-product-missing title="No product yet - pick one">No product</button>';
+
+    /**
      * The small tag after a project's title: its product, short ("WS"), the
      * full name in the tooltip - or, while the projects are grouped by
      * product, its stage, as the group heading names the product already.
@@ -4990,7 +4997,15 @@
      * with { closeAfterEdit: true } saving or cancelling then closes it again,
      * for callers that only open it to change something (the meeting).
      */
-    async function openProjectOverview(projectId, { edit = false, closeAfterEdit = false } = {}) {
+    /** The product select, once the edit form shows. */
+    function focusProjectProduct() {
+        requestAnimationFrame(() => {
+            const select = document.getElementById('projectEditProduct');
+            if (select) select.focus();
+        });
+    }
+
+    async function openProjectOverview(projectId, { edit = false, closeAfterEdit = false, focus = null } = {}) {
         try {
             state.projectDraft = null;
             state.viewingProjectId = projectId;
@@ -5024,6 +5039,7 @@
                 }
                 elements.projectOverviewModal.classList.add('active');
                 if (edit) enterProjectEdit();
+                if (edit && focus === 'product') focusProjectProduct();
             } else {
                 CRMDialog.alert('Error: ' + projectResult.error);
             }
@@ -5046,8 +5062,12 @@
         setDetailValue(elements.projectOverviewStage, window.CRMFormat.stage(project.stage));
         const productView = document.getElementById('projectOverviewProduct');
         if (productView) {
-            productView.innerHTML = project.product ? productChip(project.product) : '';
-            productView.classList.toggle('detail-empty', !project.product);
+            productView.innerHTML = project.product ? productChip(project.product) : PRODUCT_MISSING;
+            const missing = productView.querySelector('[data-product-missing]');
+            if (missing) missing.addEventListener('click', () => {
+                enterProjectEdit();
+                focusProjectProduct();
+            });
         }
 
         // Same exact figures as the card. Both zero means "not decided yet".
