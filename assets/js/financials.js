@@ -261,6 +261,10 @@
             render();
             fillCompanyDetails();
             readOldInvoices().then(fillCompanyDetails);
+            // Expected payments follow their invoices; Bookkeeping read well, or not at all.
+            if (window.ProjectPayments && window.ProjectPayments.sync && !(tx && tx.error)) {
+                window.ProjectPayments.sync({ items: buildInvoices(), projects });
+            }
         } catch (error) {
             if (token !== state.token) return;
             state.error = error.message || 'Could not load';
@@ -2480,6 +2484,20 @@
         return companyCache.items;
     }
 
+    /**
+     * Our invoices and the projects, read now - for bringing expected
+     * payments in line with their invoices (ProjectPayments.sync). Fails
+     * when Bookkeeping could not be read: without its links every invoice
+     * would look unpaid.
+     */
+    async function freshInvoices() {
+        const [projects, overview, tx, companies] = await fetchAll(false);
+        if (tx && tx.error) throw new Error(tx.error);
+        const items = buildInvoices({ overview, tx, companies, projects });
+        companyCache = { at: Date.now(), items };
+        return { items, projects };
+    }
+
     /** Per company id: { net, overdue, count } - for the rows of the contacts list. */
     async function invoicesByCompany() {
         if (!document.getElementById('finInvoices')) return null;
@@ -2513,6 +2531,6 @@
     });
 
     // items: every invoice with its company and project, for the Insights tab.
-    window.CompanyInvoices = { forCompany: invoicesForCompany, all: invoicesByCompany, items: allInvoices };
+    window.CompanyInvoices = { forCompany: invoicesForCompany, all: invoicesByCompany, items: allInvoices, fresh: freshInvoices };
     window.Financials = { load };
 })();

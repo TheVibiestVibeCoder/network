@@ -6332,6 +6332,8 @@
             // Another project opened meanwhile: not ours to draw.
             if (state.viewingProjectId !== project.id) return;
             const mine = (all || []).filter(i => i.project && Number(i.project.id) === Number(project.id));
+            // The payments editor offers them as what bills each payment.
+            if (PP.setInvoices) PP.setInvoices(project.id, mine);
             if (!mine.length) return;
             PP.renderView(state.viewingProject || project, elements.projectOverviewPayments, elements.projectOverviewPaymentsList, mine);
             PP.renderInvoices(section, mine);

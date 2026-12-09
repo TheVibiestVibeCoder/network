@@ -430,7 +430,8 @@ class Project
 
     /**
      * Cleans expected payments as they come in: a list of
-     * {month: "YYYY-MM", amount > 0, paid: bool, full?: true}, returned ordered by month
+     * {month: "YYYY-MM", amount > 0, paid: bool, full?: true, invoice?: "0015/2026"
+     * ('' for none on purpose)}, returned ordered by month
      * (stable, so equal months keep their order). Null or an empty list is
      * no payments. Returns an error message instead when anything is off;
      * nothing is guessed or dropped silently.
@@ -475,6 +476,13 @@ class Project
             if (filter_var($row['full'] ?? false, FILTER_VALIDATE_BOOLEAN)) {
                 $payment['full'] = true;
                 $full = true;
+            }
+            // The invoice that bills it, by its number; '' none on purpose.
+            if (array_key_exists('invoice', $row) && $row['invoice'] !== null) {
+                if (!is_string($row['invoice']) || mb_strlen(trim($row['invoice'])) > 40) {
+                    return 'Payment ' . $n . ' has an invoice number that is not valid';
+                }
+                $payment['invoice'] = trim($row['invoice']);
             }
             $payments[] = $payment;
         }
@@ -553,6 +561,81 @@ class Project
             }
 
             return ['marked' => $marked, 'skipped' => $skipped, 'changed' => $changed];
+        });
+    }
+
+    /**
+     * Links expected payments to their invoices and sets paid as the
+     * invoice stands (ProjectPayments.sync): each item names a payment by
+     * project, month and amount and gives its invoice number and paid.
+     * A payment that holds another invoice already is left alone.
+     *
+     * @param array $items [{project_id, month, amount, invoice, paid}]
+     * @return array{linked: int, skipped: int, changed: array<int, array{before: array, after: array}>}
+     */
+    public function linkPayments(array $items): array
+    {
+        return Database::transactional(function (PDO $db) use ($items) {
+            $byProject = [];
+            foreach ($items as $item) {
+                $byProject[(int) ($item['project_id'] ?? 0)][] = $item;
+            }
+            $linked = 0;
+            $skipped = 0;
+            $changed = [];
+            $actor = Auth::actor();
+            $read = $db->prepare("SELECT * FROM projects WHERE id = :id");
+            $write = $db->prepare("
+                UPDATE projects
+                SET payments = :payments, updated_by = :actor_id, updated_by_name = :actor_name, updated_at = CURRENT_TIMESTAMP
+                WHERE id = :id
+            ");
+
+            foreach ($byProject as $projectId => $wanted) {
+                $read->execute(['id' => $projectId]);
+                $before = $read->fetch(PDO::FETCH_ASSOC);
+                if (!$before) {
+                    $skipped += count($wanted);
+                    continue;
+                }
+                $payments = self::decodePayments($before['payments'] ?? null);
+                $hits = 0;
+                $taken = [];
+                foreach ($wanted as $item) {
+                    $month = (string) ($item['month'] ?? '');
+                    $amount = (float) ($item['amount'] ?? 0);
+                    $invoice = trim((string) ($item['invoice'] ?? ''));
+                    $found = false;
+                    foreach ($payments as $i => $p) {
+                        if (isset($taken[$i]) || ($p['month'] ?? '') !== $month || abs((float) ($p['amount'] ?? 0) - $amount) >= 0.005) {
+                            continue;
+                        }
+                        $held = $p['invoice'] ?? null;
+                        // Another invoice, or none on purpose: somebody chose that.
+                        if ($held !== null && $held !== $invoice) {
+                            continue;
+                        }
+                        $payments[$i]['invoice'] = $invoice;
+                        $payments[$i]['paid'] = !empty($item['paid']);
+                        $taken[$i] = true;
+                        $found = true;
+                        break;
+                    }
+                    $found ? $hits++ : $skipped++;
+                }
+                if ($hits > 0) {
+                    $write->execute([
+                        'id' => $projectId,
+                        'payments' => self::encodePayments($payments),
+                        'actor_id' => $actor['id'],
+                        'actor_name' => $actor['name'],
+                    ]);
+                    $read->execute(['id' => $projectId]);
+                    $changed[] = ['before' => $before, 'after' => $read->fetch(PDO::FETCH_ASSOC)];
+                    $linked += $hits;
+                }
+            }
+            return ['linked' => $linked, 'skipped' => $skipped, 'changed' => $changed];
         });
     }
 

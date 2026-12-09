@@ -506,6 +506,7 @@
                 state.loaded = true;
                 render();
                 readPendingInvoices();
+                syncPaymentsIfLinksChanged();
             } catch (error) {
                 showToast('Failed to load bookkeeping data: ' + error.message, true);
             } finally {
@@ -524,6 +525,23 @@
      * has just *changed* something wants load() itself - a fetch that started
      * before the write would answer with the table as it was.
      */
+    /**
+     * Which invoice file sits on which bank entry. When that changed since
+     * the last load - assigned, taken off, rows deleted, an import - the
+     * projects' expected payments follow their invoices (ProjectPayments.sync).
+     */
+    let lastLinks = null;
+    function syncPaymentsIfLinksChanged() {
+        const links = state.rows.filter(r => r.pdf).map(r => r.id + ':' + r.pdf.id).sort().join(',');
+        const changed = lastLinks !== links;
+        lastLinks = links;
+        if (!changed || !window.ProjectPayments || !window.ProjectPayments.sync) return;
+        window.ProjectPayments.sync().then(changes => {
+            const message = window.ProjectPayments.syncMessage(changes);
+            if (message) showToast(message);
+        });
+    }
+
     function loadIfIdle() {
         return loading ? loadPromise : load();
     }
@@ -2878,7 +2896,12 @@
                 party: partyCol ? String(row[partyCol] || '').trim() : '',
                 date: dateColumn ? parseBookingDate(row[dateColumn]) : ''
             }))
-            .filter(x => x.amount !== null && x.amount > 0);
+            .filter(x => x.amount !== null && x.amount > 0)
+            // One Claude found an invoice for is settled by that invoice once assigned.
+            .filter(inc => !Array.from(state.matches.values()).some(({ row }) => {
+                const amount = parseDecimalValue(row.data[amountCol]);
+                return row.row_date === inc.date && amount !== null && Math.abs(amount - inc.amount) < 0.005;
+            }));
         if (!incomes.length) return;
 
         try {

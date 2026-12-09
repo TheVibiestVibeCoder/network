@@ -536,7 +536,7 @@
         eq(PP.parse('not json'), []);
         eq(PP.parse(null), []);
         eq(PP.parse([{ month: '2026-13', amount: 5 }, { month: '2026-11', amount: '1500.5', paid: 1 }, { month: '2026-12', amount: 0 }]),
-            [{ month: '2026-11', amount: 1500.5, paid: true, full: false }]);
+            [{ month: '2026-11', amount: 1500.5, paid: true, full: false, invoice: null }]);
     });
 
     // ------------------------------------------------------------------

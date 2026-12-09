@@ -16139,3 +16139,16 @@ details.bk-import-fields[open] .bk-import-fields-act { visibility: hidden; }
 .bk-import-fields-body { padding: 2px 14px 14px; }
 .bk-import-fields-body > .form-group:last-child,
 .bk-import-fields-body > .bk-preview-columns { margin-bottom: 0; }
+
+/* ==========================================================================
+   53. A payment and its invoice (09.12.2026)
+   Where the project has invoices, the Paid tick of a payment becomes one
+   select: not paid, paid, or the invoice that bills it - paid when that
+   invoice is (project-payments.js). It sits where the tick was.
+   ========================================================================== */
+
+.ppay-row > .ppay-state { grid-area: paid; width: 150px; min-width: 0; }
+#projectOverviewModal .ppay-state.is-paid {
+    border-color: color-mix(in srgb, var(--c-success) 55%, var(--c-line-strong));
+    color: var(--c-success-ink);
+}

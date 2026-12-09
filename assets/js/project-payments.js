@@ -22,6 +22,15 @@
  *
  * When a project is set to Complete, askOnComplete() asks whether it has
  * all been paid - a finished project can still be owed its money.
+ *
+ * A payment and its invoice (09.12.2026): each payment can hold the number
+ * of the invoice that bills it ({ invoice: "0015/2026" }; '' for "none, on
+ * purpose"; missing while undecided - then the nearest fit is taken). With
+ * an invoice the invoice decides: the payment is paid once its invoice is
+ * paid in Bookkeeping (filed on the bank entry), and open again when it is
+ * taken off. sync() writes that down (after Bookkeeping's links change and
+ * when Financials loads), so the forecast and the cashflow, which read the
+ * stored "paid", agree. Ticking off by hand is for payments without one.
  */
 (function (root) {
     'use strict';
@@ -57,7 +66,11 @@
         }
         if (!Array.isArray(list)) return [];
         return list
-            .map(x => ({ month: String((x && x.month) || ''), amount: number(x && x.amount), paid: !!(x && x.paid), full: !!(x && x.full) }))
+            .map(x => ({
+                month: String((x && x.month) || ''), amount: number(x && x.amount), paid: !!(x && x.paid), full: !!(x && x.full),
+                // The invoice that bills it; '' none on purpose, null undecided.
+                invoice: x && typeof x.invoice === 'string' ? x.invoice : null
+            }))
             .filter(x => /^\d{4}-(0[1-9]|1[0-2])$/.test(x.month) && x.amount !== null && x.amount > 0);
     }
 
@@ -421,6 +434,118 @@
         return out;
     }
 
+    /** An invoice paid in full (on time or late) - a part payment leaves it open. */
+    const invoicePaid = inv => !!inv && !inv.credit && (inv.status === 'paid' || inv.status === 'late');
+
+    /**
+     * Each payment's invoice, or null: the one it holds the number of; none
+     * when it says so (''); else the nearest fit (matchInvoices) among the
+     * invoices no other payment holds - but never an unpaid invoice for a
+     * payment already ticked off by hand, which would open it again.
+     */
+    function linkInvoices(list, invoices) {
+        const own = (invoices || []).filter(i => !i.credit && i.date);
+        const out = list.map(() => null);
+        const held = new Set();
+        list.forEach((p, i) => {
+            if (!p.invoice) return;
+            const inv = own.find(x => x.number === p.invoice) || null;
+            out[i] = inv;
+            if (inv) held.add(inv.number);
+        });
+        const undecided = list.map((p, i) => ({ p, i })).filter(x => x.p.invoice === null || x.p.invoice === undefined);
+        const guesses = matchInvoices(undecided.map(x => x.p), own.filter(inv => !held.has(inv.number)));
+        guesses.forEach((inv, k) => {
+            const { p, i } = undecided[k];
+            if (inv && !(p.paid && !invoicePaid(inv))) out[i] = inv;
+        });
+        return out;
+    }
+
+    /** Whether a payment counts as paid: its invoice says so where it has one, else its tick. */
+    const isPaid = (p, inv) => (inv ? invoicePaid(inv) : !!p.paid);
+
+    /**
+     * What sync() has to write: every payment whose invoice (held or found)
+     * and paid state differ from what is stored. invoices: all of ours, each
+     * with its project (CompanyInvoices). [{ project_id, name, month, amount,
+     * invoice, paid, was }]
+     */
+    function reconcile(projects, invoices) {
+        const byProject = new Map();
+        (invoices || []).forEach(i => {
+            if (!i.project) return;
+            const id = Number(i.project.id);
+            if (!byProject.has(id)) byProject.set(id, []);
+            byProject.get(id).push(i);
+        });
+        const changes = [];
+        (projects || []).forEach(p => {
+            if (p.review_status === 'pending') return;
+            const list = parse(p.payments);
+            if (!list.length) return;
+            const links = linkInvoices(list, byProject.get(Number(p.id)) || []);
+            list.forEach((x, i) => {
+                const inv = links[i];
+                if (!inv) return;
+                const paid = invoicePaid(inv);
+                if (x.invoice !== inv.number || x.paid !== paid) {
+                    changes.push({ project_id: Number(p.id), name: p.name || '', month: x.month, amount: x.amount, invoice: inv.number, paid, was: x.paid });
+                }
+            });
+        });
+        return changes;
+    }
+
+    // Changes sent once and still due (the server could not apply them) are
+    // not sent again in this page: the reload they cause would ask again.
+    const syncTried = new Set();
+    let syncing = null;
+
+    /**
+     * Brings the payments in line with their invoices and saves what
+     * changed. source: { items, projects } when the caller has them fresh
+     * (Financials); else CompanyInvoices.fresh() reads them. Resolves with
+     * the changes saved ([] for none, or when the invoices could not be read).
+     */
+    function sync(source) {
+        if (syncing) return syncing;
+        syncing = (async () => {
+            let data = source;
+            if (!data) {
+                const CI = root.CompanyInvoices;
+                if (!CI || !CI.fresh) return [];
+                data = await CI.fresh();
+            }
+            if (!data || !Array.isArray(data.items) || !Array.isArray(data.projects)) return [];
+            const key = c => [c.project_id, c.month, c.amount, c.invoice, c.paid].join('|');
+            const changes = reconcile(data.projects, data.items).filter(c => !syncTried.has(key(c)));
+            if (!changes.length) return [];
+            changes.forEach(c => syncTried.add(key(c)));
+            const response = await fetch('api/projects.php?action=link-payments', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': csrfToken() },
+                body: JSON.stringify({ payments: changes.map(c => ({ project_id: c.project_id, month: c.month, amount: c.amount, invoice: c.invoice, paid: c.paid })) })
+            });
+            const result = await response.json();
+            if (!response.ok || !result.success) throw new Error(result.error || 'Request failed');
+            if (result.linked > 0) document.dispatchEvent(new CustomEvent('crm:projects-changed'));
+            return changes;
+        })().catch(error => {
+            console.error('Linking payments to their invoices failed:', error);
+            return [];
+        }).finally(() => { syncing = null; });
+        return syncing;
+    }
+
+    /** "Paid: Website, Oct 2026 (0015/2026)" - for the payments a sync just marked paid; '' for none. */
+    function syncMessage(changes) {
+        const paid = (changes || []).filter(c => c.paid && !c.was);
+        if (!paid.length) return '';
+        if (paid.length === 1) return `Expected payment paid: ${paid[0].name}, ${monthName(paid[0].month)} (invoice ${paid[0].invoice})`;
+        return `${paid.length} expected payments paid by their invoices`;
+    }
+
     /**
      * The expected payments as a list, full width, with its sums. The line
      * under the budget that repeated them is gone (24.11.2026).
@@ -446,7 +571,7 @@
             return;
         }
 
-        const matched = matchInvoices(list, invoices);
+        const matched = linkInvoices(list, invoices);
         const startDate = project.start_date;
         const endDate = project.estimated_completion;
         const now = monthIndex(new Date().toISOString());
@@ -454,9 +579,9 @@
             const outside = isOutside(p.month, startDate, endDate, null);
             const after = afterEndLabel(p.month, endDate);
             const inv = matched[i];
-            // The payment ticked off wins; then the invoice says how it stands.
-            const st = !p.paid && inv ? invoiceState(inv) : null;
-            const paid = p.paid || (st && st.tone === 'paid');
+            // With an invoice, the invoice says how it stands; without, the tick.
+            const st = inv ? invoiceState(inv) : null;
+            const paid = isPaid(p, inv);
             const late = !paid && (st ? st.tone === 'overdue' : monthIndex(p.month) < now);
             const label = paid ? `${ICON_CHECK}Paid` : st ? esc(st.label) : late ? 'Not invoiced' : 'Expected';
             const hint = inv ? `Invoice ${inv.number}${inv.due && !paid ? `, due ${window.CRMFormat ? window.CRMFormat.date(inv.due) : inv.due}` : ''}` : '';
@@ -531,9 +656,12 @@
     const editor = {
         el: null,
         fields: null,
+        // The project's own invoices while it is edited (setInvoices), [] without.
+        projectId: null,
+        invoices: [],
         // 'partial': any number of rows; 'full': exactly one, the payment in full.
         mode: 'partial',
-        rows: [],   // { key, month, amount (text as typed), paid }
+        rows: [],   // { key, month, amount (text as typed), paid, invoice (number, '' none, null undecided) }
         seq: 0
     };
 
@@ -556,7 +684,11 @@
     function currentPayments() {
         const full = editor.mode === 'full';
         return editor.rows
-            .map(r => Object.assign({ month: r.month, amount: typed(r.amount), paid: r.paid }, full ? { full: true } : {}))
+            .map(r => {
+                const inv = rowInvoice(r);
+                return Object.assign({ month: r.month, amount: typed(r.amount), paid: inv ? invoicePaid(inv) : r.paid },
+                    r.invoice === null || r.invoice === undefined ? {} : { invoice: r.invoice }, full ? { full: true } : {});
+            })
             .filter(p => p.amount !== null && p.amount > 0);
     }
 
@@ -615,6 +747,39 @@
         }).join('')}</div>`;
     }
 
+    /** The invoice a row in the editor stands for: held, or found while undecided. */
+    function rowInvoice(r) {
+        const own = editor.invoices.filter(i => !i.credit && i.date);
+        if (r.invoice) return own.find(i => i.number === r.invoice) || null;
+        if (r.invoice === '') return null;
+        const others = editor.rows.filter(x => x !== r && x.invoice).map(x => x.invoice);
+        const guess = matchInvoices([{ month: r.month, amount: typed(r.amount) || 0 }], own.filter(i => !others.includes(i.number)))[0];
+        return guess && !(r.paid && !invoicePaid(guess)) ? guess : null;
+    }
+
+    /**
+     * A row's paid state. Without invoices on the project: the Paid tick.
+     * With them, one select: not paid, paid (by hand), or one of the
+     * invoices - which then says whether it is paid.
+     */
+    function paidControl(r, label) {
+        const own = editor.invoices.filter(i => !i.credit && i.date);
+        if (!own.length) {
+            return `<button type="button" class="ppay-paid" data-ppay-paid role="checkbox" aria-checked="${r.paid}"
+                title="${r.paid ? 'Mark as not paid' : 'Mark as paid'}">
+                <span class="ppay-paid-box" aria-hidden="true">${ICON_CHECK}</span>Paid
+            </button>`;
+        }
+        const inv = rowInvoice(r);
+        const value = inv ? 'inv:' + inv.number : r.paid ? 'paid' : 'open';
+        const opt = (v, text) => `<option value="${esc(v)}"${v === value ? ' selected' : ''}>${esc(text)}</option>`;
+        return `<select class="form-select ov-field ppay-state${inv && invoicePaid(inv) ? ' is-paid' : ''}" data-ppay-state aria-label="${esc(label)}: paid or its invoice"
+                title="With an invoice, the payment is paid when its invoice is paid in Bookkeeping">
+            ${opt('open', 'Not paid')}${opt('paid', 'Paid')}
+            ${own.map(i => opt('inv:' + i.number, `${i.number}${invoicePaid(i) ? ', paid' : ', open'}`)).join('')}
+        </select>`;
+    }
+
     function renderEditor(focusKey) {
         const el = editor.el;
         if (!el) return;
@@ -630,7 +795,7 @@
             el.innerHTML = `
                 ${modeSwitch()}
                 <ol class="ppay-rows is-full">
-                    <li class="ppay-row${r.paid ? ' is-paid' : ''}" data-ppay-row="${r.key}">
+                    <li class="ppay-row${isPaid(r, rowInvoice(r)) ? ' is-paid' : ''}" data-ppay-row="${r.key}">
                         <select class="form-select ov-field ppay-month" data-ppay-month aria-label="Payment in full: expected in">
                             ${monthOptionsHtml(r, ctx, used)}
                         </select>
@@ -639,10 +804,7 @@
                                 placeholder="Amount" aria-label="Payment in full: amount in euros" value="${esc(r.amount)}">
                             <span class="ppay-currency" aria-hidden="true">€</span>
                         </span>
-                        <button type="button" class="ppay-paid" data-ppay-paid role="checkbox" aria-checked="${r.paid}"
-                            title="${r.paid ? 'Mark as not paid' : 'Mark as paid'}">
-                            <span class="ppay-paid-box" aria-hidden="true">${ICON_CHECK}</span>Paid
-                        </button>
+                        ${paidControl(r, 'Payment in full')}
                     </li>
                 </ol>
                 <div class="ppay-foot">
@@ -660,7 +822,7 @@
             const n = i + 1;
             const outside = isOutside(r.month, ctx.start, ctx.end);
             return `
-                <li class="ppay-row${r.paid ? ' is-paid' : ''}" data-ppay-row="${r.key}">
+                <li class="ppay-row${isPaid(r, rowInvoice(r)) ? ' is-paid' : ''}" data-ppay-row="${r.key}">
                     <span class="ppay-num" aria-hidden="true">${n}</span>
                     <select class="form-select ov-field ppay-month${outside ? ' is-outside' : ''}" data-ppay-month aria-label="Payment ${n}: month">
                         ${monthOptionsHtml(r, ctx, used)}
@@ -670,10 +832,7 @@
                             placeholder="Amount" aria-label="Payment ${n}: amount in euros" value="${esc(r.amount)}">
                         <span class="ppay-currency" aria-hidden="true">€</span>
                     </span>
-                    <button type="button" class="ppay-paid" data-ppay-paid role="checkbox" aria-checked="${r.paid}"
-                        title="${r.paid ? 'Mark as not paid' : 'Mark as paid'}">
-                        <span class="ppay-paid-box" aria-hidden="true">${ICON_CHECK}</span>Paid
-                    </button>
+                    ${paidControl(r, 'Payment ' + n)}
                     <button type="button" class="ppay-remove" data-ppay-remove aria-label="Remove payment ${n}" title="Remove payment">${ICON_TRASH}</button>
                 </li>`;
         }).join('');
@@ -775,6 +934,20 @@
         });
 
         el.addEventListener('change', e => {
+            if (e.target.hasAttribute('data-ppay-state')) {
+                const row = rowOf(e.target);
+                if (!row) return;
+                const v = e.target.value;
+                // Picking one stops the guessing: an invoice, or none on purpose.
+                if (v.indexOf('inv:') === 0) {
+                    row.invoice = v.slice(4);
+                } else {
+                    row.invoice = '';
+                    row.paid = v === 'paid';
+                }
+                renderEditor(`[data-ppay-row="${row.key}"] [data-ppay-state]`);
+                return;
+            }
             if (!e.target.hasAttribute('data-ppay-month')) return;
             const row = rowOf(e.target);
             if (!row) return;
@@ -795,9 +968,21 @@
             key: ++editor.seq,
             month: p.month,
             amount: root.CRMAmount ? root.CRMAmount.format(p.amount) : String(Math.round(p.amount * 100) / 100),
-            paid: p.paid
+            paid: p.paid,
+            invoice: p.invoice
         }));
+        if (editor.projectId !== (project && project.id)) editor.invoices = [];
         renderEditor();
+    }
+
+    /**
+     * The invoices of the project being looked at (app.js, once Financials
+     * has them): the editor offers them, and redraws when it is open on it.
+     */
+    function setInvoices(projectId, invoices) {
+        editor.projectId = projectId;
+        editor.invoices = invoices || [];
+        if (editor.el && editor.el.querySelector('[data-ppay-row]')) renderEditor();
     }
 
     /**
@@ -848,13 +1033,26 @@
         const modal = document.getElementById('ppayPaidModal');
         if (!modal || !incomes || !incomes.length || ask.resolve) return 0;
 
+        // With the invoices: a payment that has one is settled by it, not here.
         let projects = null;
+        let invoices = null;
         try {
-            const response = await fetch('api/projects.php?' + new URLSearchParams({ search: '', sort: 'name', order: 'ASC' }));
-            const result = await response.json();
-            projects = result && result.success ? result.data : null;
+            if (root.CompanyInvoices && root.CompanyInvoices.fresh) {
+                const fresh = await root.CompanyInvoices.fresh();
+                projects = fresh.projects;
+                invoices = fresh.items;
+            }
         } catch (e) {
-            projects = null;
+            invoices = null;
+        }
+        if (!Array.isArray(projects)) {
+            try {
+                const response = await fetch('api/projects.php?' + new URLSearchParams({ search: '', sort: 'name', order: 'ASC' }));
+                const result = await response.json();
+                projects = result && result.success ? result.data : null;
+            } catch (e) {
+                projects = null;
+            }
         }
         if (!Array.isArray(projects)) return 0;
 
@@ -862,8 +1060,10 @@
         projects.forEach(p => {
             // A project Claude proposed and nobody accepted yet is not ours.
             if (p.review_status === 'pending') return;
-            parse(p.payments).forEach(x => {
-                if (x.paid) return;
+            const list = parse(p.payments);
+            const links = invoices ? linkInvoices(list, invoices.filter(i => i.project && Number(i.project.id) === Number(p.id))) : list.map(() => null);
+            list.forEach((x, i) => {
+                if (x.paid || links[i]) return;
                 const match = incomes.find(inc => sameAmount(inc.amount, x.amount)) || null;
                 open.push({ key: open.length, project: p, month: x.month, amount: x.amount, full: x.full, match });
             });
@@ -1225,6 +1425,7 @@
     }
 
     root.ProjectPayments = {
+        sync, syncMessage, reconcile, linkInvoices, setInvoices,
         // numbers
         parse, isFull, modeOf, budgetOf, summarize, monthRange, monthOptions, isOutside, afterEndLabel, monthName, euro, euroRange,
         // sheet

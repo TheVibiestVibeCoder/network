@@ -66,6 +66,51 @@
         eq(PP.invoicedOpen(null), 0);
     });
 
+    // ---- A payment and its invoice (09.12.2026) ----
+
+    const paidInv = (number, date, net) => inv(number, date, net, { status: 'paid' });
+    const openInv = (number, date, net) => inv(number, date, net, { status: 'open', outstanding: net * 1.2, outstandingNet: net });
+
+    test('a payment holds its invoice by number; none on purpose stays none', () => {
+        const list = PP.parse(JSON.stringify([
+            { month: '2026-06', amount: 6000, paid: false, invoice: '17/2026' },
+            { month: '2026-08', amount: 6000, paid: false, invoice: '' }
+        ]));
+        eq([list[0].invoice, list[1].invoice], ['17/2026', ''], 'kept as stored');
+        const invoices = [openInv('15/2026', '2026-08-03', 6000), paidInv('17/2026', '2026-06-20', 6000)];
+        eq(numbers(PP.linkInvoices(list, invoices)), ['17/2026', null], 'the held one; none for the other, though one would fit');
+    });
+
+    test('an undecided payment takes the nearest fit no other payment holds', () => {
+        const list = [Object.assign(pay('2026-06', 6000), { invoice: '15/2026' }), pay('2026-07', 6000)];
+        const invoices = [paidInv('15/2026', '2026-06-20', 6000), openInv('16/2026', '2026-07-10', 6000)];
+        eq(numbers(PP.linkInvoices(list, invoices)), ['15/2026', '16/2026']);
+    });
+
+    test('a payment ticked off by hand does not take an unpaid invoice', () => {
+        eq(numbers(PP.linkInvoices([pay('2026-06', 6000, true)], [openInv('15/2026', '2026-06-20', 6000)])), [null]);
+        eq(numbers(PP.linkInvoices([pay('2026-06', 6000, true)], [paidInv('15/2026', '2026-06-20', 6000)])), ['15/2026'], 'a paid one it takes');
+    });
+
+    test('reconcile: the invoice decides whether a payment is paid', () => {
+        const projects = [
+            { id: 1, name: 'Website', payments: JSON.stringify([{ month: '2026-06', amount: 6000, paid: false }, { month: '2026-09', amount: 4000, paid: true, invoice: '20/2026' }]) },
+            { id: 2, name: 'Workshop', payments: JSON.stringify([{ month: '2026-10', amount: 2000, paid: false, invoice: '' }]) },
+            { id: 3, name: 'Proposed', review_status: 'pending', payments: JSON.stringify([{ month: '2026-10', amount: 2000, paid: false }]) }
+        ];
+        const of = (id, list) => list.map(i => Object.assign({ project: { id } }, i));
+        const invoices = of(1, [paidInv('15/2026', '2026-06-20', 6000), openInv('20/2026', '2026-09-02', 4000)])
+            .concat(of(2, [paidInv('22/2026', '2026-10-05', 2000)]))
+            .concat(of(3, [paidInv('23/2026', '2026-10-05', 2000)]));
+        const changes = PP.reconcile(projects, invoices);
+        eq(changes.map(c => [c.project_id, c.month, c.invoice, c.paid, c.was]), [
+            [1, '2026-06', '15/2026', true, false],
+            [1, '2026-09', '20/2026', false, true]
+        ], 'paid by its invoice; open again when its invoice was taken off the bank entry; none on purpose and proposals left alone');
+        eq(PP.reconcile([{ id: 1, payments: JSON.stringify([{ month: '2026-06', amount: 6000, paid: true, invoice: '15/2026' }]) }], invoices), [], 'nothing when it already agrees');
+        eq(PP.syncMessage(changes), 'Expected payment paid: Website, Jun 2026 (invoice 15/2026)');
+    });
+
     const failed = results.filter(r => !r.ok);
     results.forEach(r => print((r.ok ? '  ok   ' : '  FAIL ') + r.name + (r.ok ? '' : '\n         ' + r.message)));
     print('\n' + (results.length - failed.length) + '/' + results.length + ' passed');

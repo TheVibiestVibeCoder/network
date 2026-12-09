@@ -286,6 +286,34 @@ function handlePost(Project $model, string $action): void
         return;
     }
 
+    // Expected payments linked to their invoices, paid as the invoice stands
+    // (ProjectPayments.sync): { payments: [{ project_id, month, amount, invoice, paid }] }.
+    if ($action === 'link-payments') {
+        $input = Auth::getJsonInput();
+        $items = is_array($input) && is_array($input['payments'] ?? null) ? $input['payments'] : null;
+        if ($items === null || count($items) === 0 || count($items) > 500) {
+            http_response_code(400);
+            echo json_encode(['error' => 'A list of payments is required']);
+            return;
+        }
+        foreach ($items as $item) {
+            if (!is_array($item) || parsePositiveId($item['project_id'] ?? null) === null
+                || !preg_match('/^\d{4}-(0[1-9]|1[0-2])$/', (string) ($item['month'] ?? ''))
+                || !is_numeric($item['amount'] ?? null)
+                || !is_string($item['invoice'] ?? null) || trim($item['invoice']) === '' || mb_strlen($item['invoice']) > 40) {
+                http_response_code(400);
+                echo json_encode(['error' => 'Each payment needs project_id, month (YYYY-MM), amount and invoice']);
+                return;
+            }
+        }
+        $result = $model->linkPayments($items);
+        foreach ($result['changed'] as $change) {
+            logProjectActivityEvent('updated', $change['after'], $change['before']);
+        }
+        echo json_encode(['success' => true, 'linked' => $result['linked'], 'skipped' => $result['skipped']]);
+        return;
+    }
+
     // Why an archived project was archived: { id, reason } (null clears it).
     if ($action === 'archive-reason') {
         $input = Auth::getJsonInput();
