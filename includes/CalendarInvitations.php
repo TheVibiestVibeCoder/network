@@ -18,6 +18,12 @@
  *     job (cli/calendar-sync.php) reads the shared mailbox, finds the REPLY,
  *     and the token says whose answer it is - nobody can answer for another.
  *
+ *   - The mail also carries its own buttons (Zusagen, Vielleicht, Absagen),
+ *     for mail programs that show none: each opens a ready-made mail to
+ *     the guest's plus address ("Zusage: <title>"), read the same way. Mail
+ *     links on purpose, not a web page: nothing new of the CRM is reachable
+ *     from outside (Livio, 10.12.2026).
+ *
  * Nothing is sent without being asked for: the sheet asks after saving
  * ("Send the invitation to …?"), Livio's choice of 09.12.2026.
  *
@@ -347,7 +353,7 @@ final class CalendarInvitations
         $plus = self::plusAddress((string) $row['token']);
         $calendar = self::itip($ics, $method, $row, $guests, $organizer, $plus, $sequence);
         $facts = self::facts($ics);
-        $message = self::mail($organizer, $row, self::subject($kind, $facts), self::text($kind, $facts, $guests, $organizer),
+        $message = self::mail($organizer, $row, self::subject($kind, $facts), self::text($kind, $facts, $guests, $organizer, $plus),
             self::html($kind, $facts, $guests, $organizer, $row), $calendar, $method);
         self::sender()->send(CALENDAR_ACCOUNT, [(string) $row['email']], $message);
     }
@@ -606,7 +612,7 @@ final class CalendarInvitations
         return $list;
     }
 
-    private static function text(string $kind, array $facts, array $guests, array $organizer): string
+    private static function text(string $kind, array $facts, array $guests, array $organizer, ?string $plus = null): string
     {
         $lines = [self::lead($kind, $organizer), '', $facts['title'], 'Wann: ' . $facts['when']];
         if ($facts['repeat']) {
@@ -626,6 +632,9 @@ final class CalendarInvitations
             }
             $lines[] = '';
             $lines[] = 'Zu- oder absagen können Sie direkt in Ihrem Kalender oder Mailprogramm.';
+            if ($plus !== null) {
+                $lines[] = 'Oder schreiben Sie eine Mail mit dem Betreff „Zusage“, „Vielleicht“ oder „Absage“ an ' . $plus . '.';
+            }
         }
         $lines[] = '';
         $lines[] = '--';
@@ -664,7 +673,21 @@ final class CalendarInvitations
         $description = !$cancelled && $facts['description']
             ? '<tr><td style="padding:20px 0 0;color:#364765;font-size:14px;line-height:1.55;">' . nl2br($e($facts['description'])) . '</td></tr>'
             : '';
-        $answerHint = $cancelled ? '' : '<tr><td style="padding:22px 0 0;color:#5C6A84;font-size:13px;">Zu- oder absagen können Sie direkt in Ihrem Kalender oder Mailprogramm.</td></tr>';
+        // Three buttons that open a ready-made answer by mail; beside them the
+        // calendar program's own way stays.
+        $answerHint = '';
+        if (!$cancelled) {
+            $buttons = '';
+            foreach (self::ANSWER_MAILS as $answer => [$label, $background, $color, $border]) {
+                $buttons .= '<td style="padding:0 8px 8px 0;"><a href="' . $e(self::answerLink((string) ($recipient['token'] ?? ''), $answer, $facts['title'])) . '" '
+                    . 'style="display:inline-block;padding:10px 18px;background:' . $background . ';color:' . $color . ';border:1px solid ' . $border . ';'
+                    . 'text-decoration:none;border-radius:8px;font-weight:600;font-size:14px;">' . $label . '</a></td>';
+            }
+            $answerHint = '<tr><td style="padding:24px 0 0;color:#1C3258;font-size:14px;font-weight:600;">Können Sie teilnehmen?</td></tr>'
+                . '<tr><td style="padding:10px 0 0;"><table role="presentation" cellpadding="0" cellspacing="0"><tr>' . $buttons . '</tr></table></td></tr>'
+                . '<tr><td style="padding:6px 0 0;color:#5C6A84;font-size:12px;line-height:1.5;">Ein Klick öffnet eine fertige Antwort-Mail, die Sie nur noch senden. '
+                . 'Oder Sie antworten direkt in Ihrem Kalenderprogramm.</td></tr>';
+        }
         $title = $cancelled ? '<span style="text-decoration:line-through;">' . $e($facts['title']) . '</span>' : $e($facts['title']);
 
         return '<!DOCTYPE html><html lang="de"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>' . $e($facts['title']) . '</title></head>'
@@ -681,6 +704,26 @@ final class CalendarInvitations
             . 'Disinfo Consulting<br>Disinfo Combat GmbH, Neustiftgasse 36, 1070 Wien<br>FN 563690 g, Handelsgericht Wien<br>'
             . '<a href="https://disinfoconsulting.eu" style="color:#828C9F;">disinfoconsulting.eu</a></td></tr></table>'
             . '</td></tr></table></body></html>';
+    }
+
+    /** The mail's own answer buttons: label, background, text, border. The subject's first word says the answer. */
+    private const ANSWER_MAILS = [
+        'ACCEPTED'  => ['Zusagen', '#457553', '#FFFFFF', '#457553'],
+        'TENTATIVE' => ['Vielleicht', '#FFFFFF', '#1C3258', '#C5CBD5'],
+        'DECLINED'  => ['Absagen', '#FFFFFF', '#BC3F3F', '#E3B5B5'],
+    ];
+
+    /** The first word of an answer mail's subject, and what it means. */
+    private const ANSWER_SUBJECTS = ['zusage' => 'ACCEPTED', 'vielleicht' => 'TENTATIVE', 'absage' => 'DECLINED'];
+
+    /** A mail link to the guest's plus address with the answer in the subject, ready to send. */
+    private static function answerLink(string $token, string $answer, string $title): string
+    {
+        $word = array_search($answer, self::ANSWER_SUBJECTS, true);
+        $subject = ucfirst((string) $word) . ': ' . $title;
+        $body = ['ACCEPTED' => 'Ich nehme teil.', 'TENTATIVE' => 'Ich nehme vielleicht teil.', 'DECLINED' => 'Ich kann leider nicht teilnehmen.'][$answer]
+            . "\n\n(Bitte den Betreff nicht ändern, dann wird Ihre Antwort automatisch eingetragen.)";
+        return 'mailto:' . self::plusAddress($token) . '?subject=' . rawurlencode($subject) . '&body=' . rawurlencode($body);
     }
 
     /**
@@ -795,7 +838,8 @@ final class CalendarInvitations
             }
         }
         if ($reply === null || !isset($reply->VEVENT)) {
-            return null;
+            // Not from a calendar program: one of the mail's own buttons?
+            return self::handleAnswerMail($raw, $row);
         }
         $event = $reply->VEVENT;
         if (isset($event->UID) && (string) $event->UID !== $row['uid']) {
@@ -823,6 +867,86 @@ final class CalendarInvitations
         ")->execute(['answer' => $answer, 'comment' => $comment !== '' ? $comment : null, 'id' => $row['id']]);
         self::log((string) $row['uid'], 'REPLY ' . $answer, (string) $row['email'], null);
         return ['uid' => (string) $row['uid'], 'email' => (string) $row['email'], 'answer' => $answer];
+    }
+
+    /**
+     * A plain mail to a guest's plus address whose subject starts with
+     * Zusage, Vielleicht or Absage (the mail's own buttons write it so; a
+     * "Re:" or "AW:" in front is fine). What the guest wrote besides the
+     * ready-made sentence is kept as their comment.
+     */
+    private static function handleAnswerMail(string $raw, array $row): ?array
+    {
+        $split = preg_split("/\r?\n\r?\n/", $raw, 2);
+        $subject = '';
+        if (preg_match('/^subject:(.*(?:\r?\n[ \t].*)*)/im', $split[0] ?? '', $m)) {
+            $decoded = iconv_mime_decode(trim((string) preg_replace('/\r?\n[ \t]+/', ' ', $m[1])), ICONV_MIME_DECODE_CONTINUE_ON_ERROR, 'UTF-8');
+            $subject = $decoded !== false ? $decoded : trim($m[1]);
+        }
+        $subject = (string) preg_replace('/^\s*((re|aw|wg|fwd?|antwort)\s*:\s*)+/iu', '', $subject);
+        if (!preg_match('/^\s*(zusage|vielleicht|absage)\b/iu', $subject, $word)) {
+            return null;
+        }
+        $answer = self::ANSWER_SUBJECTS[mb_strtolower($word[1])];
+        $comment = null;
+        $text = self::plainText($raw);
+        if ($text !== null) {
+            $lines = array_filter(array_map('trim', preg_split('/\r?\n/', $text)), static function (string $line): bool {
+                return $line !== '' && $line[0] !== '>'
+                    && !preg_match('/^(Ich nehme teil\.|Ich nehme vielleicht teil\.|Ich kann leider nicht teilnehmen\.|\(Bitte den Betreff nicht ändern.*)$/u', $line);
+            });
+            $comment = mb_substr(implode(' ', $lines), 0, 500);
+        }
+        Database::getInstance()->prepare("
+            UPDATE external_invitations SET partstat = :answer, comment = :comment, replied_at = CURRENT_TIMESTAMP, updated_at = CURRENT_TIMESTAMP
+            WHERE id = :id
+        ")->execute(['answer' => $answer, 'comment' => $comment !== null && $comment !== '' ? $comment : null, 'id' => $row['id']]);
+        self::log((string) $row['uid'], 'MAIL ' . $answer, (string) $row['email'], null);
+        return ['uid' => (string) $row['uid'], 'email' => (string) $row['email'], 'answer' => $answer];
+    }
+
+    /** The first plain-text part of a mail, decoded to UTF-8; null without one. */
+    private static function plainText(string $raw): ?string
+    {
+        $split = preg_split("/\r?\n\r?\n/", $raw, 2);
+        $head = $split[0] ?? '';
+        $body = $split[1] ?? '';
+        $header = static function (string $name) use ($head): string {
+            return preg_match('/^' . preg_quote($name, '/') . ':(.*(?:\r?\n[ \t].*)*)/im', $head, $m)
+                ? trim((string) preg_replace('/\r?\n[ \t]+/', ' ', $m[1])) : '';
+        };
+        $type = $header('Content-Type');
+        if (stripos($type, 'multipart/') === 0) {
+            if (!preg_match('/boundary="?([^";]+)"?/i', $type, $b)) {
+                return null;
+            }
+            $pieces = explode('--' . $b[1], $body);
+            array_shift($pieces);
+            foreach ($pieces as $piece) {
+                if (strpos($piece, '--') === 0) {
+                    break;
+                }
+                $found = self::plainText(ltrim($piece, "\r\n"));
+                if ($found !== null) {
+                    return $found;
+                }
+            }
+            return null;
+        }
+        if ($type !== '' && stripos($type, 'text/plain') !== 0) {
+            return null;
+        }
+        $encoding = strtolower($header('Content-Transfer-Encoding'));
+        if ($encoding === 'base64') {
+            $body = (string) base64_decode((string) preg_replace('/\s+/', '', $body));
+        } elseif ($encoding === 'quoted-printable') {
+            $body = quoted_printable_decode($body);
+        }
+        if (preg_match('/charset="?([^";\s]+)/i', $type, $c) && strcasecmp($c[1], 'utf-8') !== 0) {
+            $converted = @mb_convert_encoding($body, 'UTF-8', $c[1]);
+            $body = is_string($converted) ? $converted : $body;
+        }
+        return $body;
     }
 
     /** The token of the plus address a mail was delivered to, from its headers. */

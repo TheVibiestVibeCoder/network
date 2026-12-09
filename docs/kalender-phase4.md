@@ -11,6 +11,7 @@ Stand 09.12.2026. Grundlage: [kalender-spec.md](kalender-spec.md), Abschnitt 4, 
 - **Gast entfernt:** Er bekommt nach Rückfrage eine Absage.
 - **Termin abgesagt:** Beim Löschen gibt es das Häkchen „Tell …“, voreingestellt an. Wird es nicht abgehakt, bekommen die Gäste nichts.
 - **Antworten:** Die Zusage-Knöpfe antworten an `kalender+<token>@disinfoconsulting.eu`. Jeder Gast hat einen eigenen Token, damit niemand für andere antworten kann. Der Cron-Job liest diese Antworten alle 5 Minuten, trägt sie ein und legt die Mail in den Ordner „Verarbeitet“.
+- **Knöpfe in der Mail (seit 10.12.2026):** Unter den Termindaten stehen „Zusagen“, „Vielleicht“ und „Absagen“. Ein Klick öffnet beim Gast eine fertige Antwort-Mail an seine persönliche `kalender+…`-Adresse mit dem Betreff „Zusage: <Titel>“. Der Gast sendet sie nur noch ab, der Cron-Job liest sie wie die anderen Antworten. Was der Gast dazuschreibt, steht im CRM als Kommentar (Mauszeiger auf den Namen). Es sind bewusst Mail-Links und keine Webseite: Vom CRM ist dadurch nichts Neues von außen erreichbar.
 - **Für alle sichtbar:** Jeder, der den Termin sehen darf, sieht unter „Who“ die Gäste und ihre Antwort. Private Termine bleiben privat.
 - **Am iPhone:** Die Gäste stehen am Ende der Notizen des Termins, mit Status („Anna Muster <anna@kunde.at>: zugesagt“). Im CRM ist diese Liste ausgeblendet.
 - **Gäste nur im CRM:** Gäste werden nicht als Teilnehmer auf dem Mailserver gespeichert. So verschickt dein iPhone bei einer Änderung keine eigene, kaputte Server-Einladung (Ansatz 2).
@@ -33,7 +34,8 @@ Stand 09.12.2026. Grundlage: [kalender-spec.md](kalender-spec.md), Abschnitt 4, 
 
 ## Grenzen
 
-- **Antworten nur über die Zusage-Knöpfe:** Schreibt jemand mit „Antworten“ eine normale Mail, geht sie an den Organisator wie jede andere Mail.
+- **Antworten nur über die Knöpfe:** Gezählt werden die Zusage-Knöpfe des Kalenderprogramms und die Knöpfe in der Mail. Schreibt jemand mit „Antworten“ eine normale Mail, geht sie an den Organisator wie jede andere Mail.
+- **Betreff der Antwort-Mail:** Ändert der Gast den Betreff so, dass er nicht mehr mit Zusage, Vielleicht oder Absage beginnt, wird die Antwort nicht erkannt.
 - **Gegenvorschläge (COUNTER):** Werden nicht ausgewertet.
 - **Am iPhone hinzugefügte Gäste:** Gäste, die jemand direkt am iPhone in einen Termin einträgt, laufen weiter über den Mailserver. Das CRM zeigt sie nur an („Guests a phone invited don't hear about changes made here“).
 - **Einladungen von außen an euch (Teil B):** Bewusst nicht gebaut. Das CRM dürfte dafür eure persönlichen Postfächer nicht lesen.

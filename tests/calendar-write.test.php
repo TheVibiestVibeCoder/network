@@ -559,6 +559,23 @@ $sheet = $events->sheet($meeting['uid'], null, $livio);
 check('... the sheet shows it, for everyone who sees the appointment', $sheet['external']['guests'][0]['answer'] === 'ACCEPTED' && $events->sheet($meeting['uid'], null, $markus)['external']['guests'][0]['answer'] === 'ACCEPTED');
 check('... and the phone in the notes', str_contains((string) $serverDescription($meeting['uid']), 'Anna Muster <anna@kunde.at>: zugesagt'), $serverDescription($meeting['uid']));
 
+// The mail's own buttons: a ready-made mail to the guest's plus address, the answer in the subject.
+$htmlOf = static fn (array $mail): string => base64_decode((string) preg_replace('/\s+/', '', explode("\r\n\r\n", explode('Content-Type: text/html; charset=UTF-8', $mail['message'])[1], 2)[1] ?? ''));
+$events->update($meeting['uid'], null, 'series', ['location' => 'Neustiftgasse 36, 2. Stock'], $livio);
+$events->sendInvitations($meeting['uid'], $livio);
+$bernd = $db->query("SELECT token FROM external_invitations WHERE email = 'bernd@kunde.at'")->fetchColumn();
+$berndMail = array_values(array_filter($mails->sent, static fn (array $m): bool => $m['to'] === ['bernd@kunde.at']))[0];
+check('the mail has its own answer buttons: mail links to the guest\'s plus address', str_contains($htmlOf($berndMail), 'mailto:' . CalendarInvitations::plusAddress($bernd) . '?subject=Zusage%3A%20Workshop%20Kick-off')
+    && str_contains($htmlOf($berndMail), 'subject=Absage%3A') && !str_contains($htmlOf($berndMail), 'http://') , $htmlOf($berndMail));
+$mails->sent = [];
+$plain = static fn (string $token, string $subject, string $body): string => "Delivered-To: " . CalendarInvitations::plusAddress($token)
+    . "\r\nFrom: Bernd <bernd@kunde.at>\r\nSubject: " . $subject . "\r\nContent-Type: text/plain; charset=UTF-8\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\n" . quoted_printable_encode($body);
+check('a mail that says nothing of the kind is not an answer', CalendarInvitations::handleReply($plain($bernd, 'Frage zum Workshop', 'Wo parke ich?')) === null);
+$byMail = CalendarInvitations::handleReply($plain($bernd, 'AW: Absage: Workshop Kick-off', "Ich kann leider nicht teilnehmen.\r\n\r\nBin an dem Tag in Graz.\r\n\r\n(Bitte den Betreff nicht ändern, dann wird Ihre Antwort automatisch eingetragen.)"));
+check('an answer by the mail\'s button is read from its subject', $byMail === ['uid' => $meeting['uid'], 'email' => 'bernd@kunde.at', 'answer' => 'DECLINED'], $byMail);
+$berndRow = array_values(array_filter($events->sheet($meeting['uid'], null, $livio)['external']['guests'], static fn (array $g): bool => $g['email'] === 'bernd@kunde.at'))[0];
+check('... with what the guest wrote besides', $berndRow['answer'] === 'DECLINED' && $berndRow['comment'] === 'Bin an dem Tag in Graz.', $berndRow);
+
 $events->update($meeting['uid'], null, 'series', ['guests' => [['email' => 'anna@kunde.at', 'name' => 'Anna Muster']]], $livio);
 $due = $events->sheet($meeting['uid'], null, $livio)['external']['pending'];
 check('a guest taken off waits for a cancellation', $due === [['email' => 'bernd@kunde.at', 'name' => null, 'kind' => 'cancel']], $due);
