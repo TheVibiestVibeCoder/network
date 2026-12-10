@@ -10245,6 +10245,7 @@ details.import-instructions p {
 .fin-kpi-value.is-pos { color: var(--c-success-ink); }
 .fin-kpi-value.is-neg { color: var(--c-danger-ink); }
 .fin-kpi-sub strong.is-pos { color: var(--c-success-ink); }
+.fin-kpi-sub strong.is-neg { color: var(--c-danger-ink); }
 
 .fin-balance-link {
     font-weight: 600;

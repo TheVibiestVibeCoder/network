@@ -712,9 +712,10 @@
 
     /**
      * The first card: this year's result so far - profit or loss without the
-     * VAT, from Bookkeeping (so it matches the balance) - and
-     * the year's result as the scenario projects it. Folded it shows just
-     * those two; unfolded, the revenue and costs behind each.
+     * VAT, from Bookkeeping (so it matches the balance) - and under it, as the
+     * other cards carry their second figure, the year's result as the
+     * scenario projects it. Unfolded: what the plan still brings in and still
+     * costs until December, then what came in and went out so far.
      */
     function yearCard() {
         const y = state.year;
@@ -723,11 +724,13 @@
             <article class="fin-kpi fin-kpi--year${open ? ' is-open' : ''}">
                 <span class="fin-kpi-label">Net result YTD</span>
                 <span class="fin-kpi-value ${tone(y.actual)}">${esc(signed(y.actual))}</span>
+                <span class="fin-kpi-sub" title="Where the year ends: the result so far plus what the plan nets until December">
+                    <strong class="${tone(y.projected)}">${esc(signed(y.projected))}</strong> projected ${y.year}${scenarioChip()}</span>
                 ${open ? tiles([
-                    { label: `Projected ${y.year}`, scenario: true, value: signed(y.projected), valueCls: tone(y.projected), tone: tone(y.projected),
-                        sub: 'at year end', title: 'Where the year ends: the result so far plus what the plan nets until December' },
-                    { label: 'Until December', scenario: true, value: signed(y.planned), valueCls: tone(y.planned), sub: 'what the plan still nets',
-                        title: `${euro(y.incomeRest)} still to come in, ${euro(y.costsRest)} still to pay` }
+                    { label: 'To come in', scenario: true, icon: ICON.up, cls: 'is-up', value: signed(y.incomeRest), sub: 'until December',
+                        title: 'Expected payments still to come in this year, as the scenario weighs them' },
+                    { label: 'To pay', icon: ICON.down, cls: 'is-down', value: signed(-y.costsRest), sub: 'until December',
+                        title: 'Fixed and planned costs and loan interest still to pay this year' }
                 ]) : ''}
                 ${open ? tiles([
                     { label: 'Received', icon: ICON.up, cls: 'is-up', value: signed(y.income), sub: `${euro(y.revenue)} for ${y.year}`,
