@@ -1047,7 +1047,7 @@
         }
         if (!Array.isArray(projects)) {
             try {
-                const response = await fetch('api/projects.php?' + new URLSearchParams({ search: '', sort: 'name', order: 'ASC' }));
+                const response = await fetch('api/projects.php?' + new URLSearchParams({ search: '', sort: 'name', order: 'ASC', scope: 'money' }));
                 const result = await response.json();
                 projects = result && result.success ? result.data : null;
             } catch (e) {

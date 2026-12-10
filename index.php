@@ -280,6 +280,14 @@ if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
 $isAuthenticated = Auth::isAuthenticated();
 $currentUser = Auth::currentUser();
 $isAdmin = Auth::isAdmin();
+// What this person may see and change, and whose data they are looking at
+// (includes/Rights.php). The pages below are only drawn for those who may
+// open them; every endpoint checks again.
+$scope = $isAuthenticated ? Rights::clientState() : ['entities' => [], 'view' => 'none', 'active' => [], 'rights' => []];
+$canFinance = $isAuthenticated && Rights::can('finance') && $scope['active'] !== [];
+$canBookkeeping = $isAuthenticated && Rights::can('bookkeeping', 'write') && $scope['active'] !== [];
+// Bookkeeping and the bank side of Financials show one organisation at a time.
+$scope['money'] = $isAuthenticated ? Rights::moneyEntity() : null;
 // Meeting assistant (test): on while ANTHROPIC_API_KEY is set in .env.
 $meetingEnabled = MeetingAssistant::enabled() && MeetingAssistant::allowed();
 // Quick add (test, assets/js/compose.js): hidden for now. true brings the
@@ -752,7 +760,18 @@ function assetUrl(string $path): string
             <aside class="sidebar" id="sidebar" aria-label="Main navigation">
                 <div class="sidebar-brand">
                     <?php [$brandWord, $brandAccent, $brandTag] = brandParts(APP_NAME); ?>
-                    <span class="brand-name" title="<?= htmlspecialchars(APP_NAME) ?>">
+                    <?php
+                        // The wordmark says whose data is on the page - the company's,
+                        // the association's or both - and is the switch between them
+                        // for whoever may see more than one (assets/js/scope.js).
+                        $scopeCanSwitch = count($scope['entities']) > 1;
+                        $scopeBoth = count($scope['active']) > 1;
+                        $scopeOne = $scope['active'][0] ?? null;
+                        $scopeLabel = $scopeBoth ? 'Consulting + Awareness' : ($scopeOne !== null ? Rights::ENTITIES[$scopeOne]['name'] : APP_NAME);
+                        $scopeShort = implode(' ', array_map(fn($e) => Rights::ENTITIES[$e]['short'], $scope['active']));
+                    ?>
+                    <<?= $scopeCanSwitch ? 'button type="button" aria-haspopup="menu" aria-expanded="false"' : 'span' ?> class="brand-name scope-switch<?= $scopeBoth ? ' is-both' : '' ?>" id="scopeSwitch"
+                          data-scope="<?= htmlspecialchars($scope['view']) ?>" title="<?= htmlspecialchars($scopeLabel) ?>">
                         <!-- The touch icon's tossed tiles, in small -->
                         <svg class="brand-mark" viewBox="0 0 28 28" aria-hidden="true">
                             <rect class="brand-tile brand-tile--navy" x="3.5" y="16.5" width="8.5" height="8.5" rx="2.4"/>
@@ -760,10 +779,44 @@ function assetUrl(string $path): string
                             <rect class="brand-tile brand-tile--blue" x="3" y="3" width="13.5" height="13.5" rx="3.6"/>
                             <rect class="brand-tile brand-tile--green" x="16" y="3.5" width="9" height="9" rx="2.4"/>
                         </svg>
+                        <?php if ($scopeBoth): ?>
+                        <!-- Both: the name they share, and the two marks the lists use -->
+                        <span class="brand-word">Disinfo</span>
+                        <span class="scope-both"><?php foreach ($scope['active'] as $scopeEntity): ?><span class="entity-chip entity-chip--<?= htmlspecialchars($scopeEntity) ?>"><?= htmlspecialchars(Rights::ENTITIES[$scopeEntity]['short']) ?></span><?php endforeach; ?></span>
+                        <?php elseif ($scopeOne !== null): ?>
+                        <span class="brand-word">Disinfo</span>
+                        <span class="brand-accent scope-word scope-word--<?= htmlspecialchars($scopeOne) ?>"><?= htmlspecialchars(Rights::ENTITIES[$scopeOne]['word']) ?></span>
+                        <?php else: ?>
                         <span class="brand-word"><?= htmlspecialchars($brandWord) ?></span>
                         <?php if ($brandAccent !== ''): ?><span class="brand-accent"><?= htmlspecialchars($brandAccent) ?></span><?php endif; ?>
+                        <?php endif; ?>
                         <?php if ($brandTag !== ''): ?><span class="brand-tag"><?= htmlspecialchars($brandTag) ?></span><?php endif; ?>
-                    </span>
+                        <?php if ($scopeCanSwitch): ?>
+                        <svg class="scope-chevron" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m7 10 5 5 5-5"/></svg>
+                        <?php endif; ?>
+                    </<?= $scopeCanSwitch ? 'button' : 'span' ?>>
+                    <?php if ($scopeShort !== ''): ?>
+                    <!-- The same, short, where the wordmark has no room: the icon rail. -->
+                    <<?= $scopeCanSwitch ? 'button type="button" aria-haspopup="menu"' : 'span' ?> class="scope-rail" id="scopeRail" title="<?= htmlspecialchars($scopeLabel) ?>">
+                        <?php foreach ($scope['active'] as $scopeEntity): ?><span class="entity-chip entity-chip--<?= htmlspecialchars($scopeEntity) ?>"><?= htmlspecialchars(Rights::ENTITIES[$scopeEntity]['short']) ?></span><?php endforeach; ?>
+                    </<?= $scopeCanSwitch ? 'button' : 'span' ?>>
+                    <?php endif; ?>
+                    <?php if ($scopeCanSwitch): ?>
+                    <div class="scope-menu" id="scopeMenu" role="menu" aria-label="Whose data" hidden>
+                        <?php foreach ($scope['entities'] as $scopeEntity): ?>
+                        <button type="button" class="scope-option<?= $scope['view'] === $scopeEntity['key'] ? ' is-active' : '' ?>" role="menuitemradio"
+                                aria-checked="<?= $scope['view'] === $scopeEntity['key'] ? 'true' : 'false' ?>" data-scope-set="<?= htmlspecialchars($scopeEntity['key']) ?>">
+                            <span class="entity-chip entity-chip--<?= htmlspecialchars($scopeEntity['key']) ?>"><?= htmlspecialchars($scopeEntity['short']) ?></span>
+                            <span class="scope-option-name"><?= htmlspecialchars($scopeEntity['name']) ?></span>
+                        </button>
+                        <?php endforeach; ?>
+                        <button type="button" class="scope-option<?= $scope['view'] === 'both' ? ' is-active' : '' ?>" role="menuitemradio"
+                                aria-checked="<?= $scope['view'] === 'both' ? 'true' : 'false' ?>" data-scope-set="both">
+                            <span class="scope-option-chips"><?php foreach ($scope['entities'] as $scopeEntity): ?><span class="entity-chip entity-chip--<?= htmlspecialchars($scopeEntity['key']) ?>"><?= htmlspecialchars($scopeEntity['short']) ?></span><?php endforeach; ?></span>
+                            <span class="scope-option-name">Both</span>
+                        </button>
+                    </div>
+                    <?php endif; ?>
                     <!-- Desktop only: folds the sidebar into the same icon rail tablets get -->
                     <button type="button" class="sidebar-collapse-btn" id="sidebarCollapseBtn"
                             aria-controls="sidebar" aria-expanded="true" aria-label="Collapse sidebar" title="Collapse sidebar">
@@ -797,7 +850,7 @@ function assetUrl(string $path): string
                         <span class="toggle-badge nav-count nav-count--alert" data-calendar-badge title="Invitations to answer" hidden>0</span>
                     </button>
                     <?php endif; ?>
-                    <?php if ($isAdmin): ?>
+                    <?php if ($canFinance): ?>
                     <button type="button" class="toggle-btn nav-item" data-view="financials" title="Financials">
                         <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                             <path d="M3.5 20.5h17"/><path d="m4.5 15.5 4.5-5 3.5 3 7-7.5"/><path d="M15 6h4.5v4.5"/>
@@ -810,6 +863,8 @@ function assetUrl(string $path): string
                         </svg>
                         <span class="nav-label">Insights</span>
                     </button>
+                    <?php endif; ?>
+                    <?php if ($canBookkeeping): ?>
                     <button type="button" class="toggle-btn nav-item" data-view="bookkeeping" title="Bookkeeping">
                         <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                             <path d="M6 3.5h12a1 1 0 0 1 1 1V21l-2.5-1.6L14 21l-2-1.6L10 21l-2.5-1.6L5 21V4.5a1 1 0 0 1 1-1z"/><path d="M9 8.5h6M9 12.5h6"/>
@@ -1178,14 +1233,16 @@ function assetUrl(string $path): string
                     <div class="review-list" id="reviewList" aria-live="polite"></div>
                 </div>
 
-                <?php if ($isAdmin): ?>
-                <!-- Financials (admins only): cash, costs and what is coming in.
+                <?php if ($canFinance): ?>
+                <!-- Financials (the finance right): cash, costs and what is coming in.
                      Drawn by assets/js/financials.js; the arithmetic is in
                      assets/js/cashflow.js. -->
                 <div class="view-panel" id="financialsView">
                     <div class="view-head fin-head">
                         <div class="view-head-text">
                             <h1 class="view-title">Financials</h1>
+                            <!-- With both organisations in view: whose money (scope.js). -->
+                            <div class="segmented money-pick" data-money-pick hidden></div>
                         </div>
                         <!-- Bank balance and months ahead (financials.js), and between
                              them the scenario the whole page plans with
@@ -1215,8 +1272,8 @@ function assetUrl(string $path): string
                 </div>
                 <?php endif; ?>
 
-                <?php if ($isAdmin): ?>
-                <!-- Insights (admins only): how the company developed, from history
+                <?php if ($canFinance): ?>
+                <!-- Insights (the finance right): how the company developed, from history
                      only - Overview, Sales, Customers. Drawn by assets/js/insights.js,
                      the figures from assets/js/insights-calc.js. -->
                 <div class="view-panel" id="insightsView">
@@ -1230,7 +1287,7 @@ function assetUrl(string $path): string
                 </div>
                 <?php endif; ?>
 
-                <?php if ($isAdmin): ?>
+                <?php if ($canBookkeeping): ?>
                 <div class="view-panel" id="bookkeepingView">
                     <!-- One toolbar, the page title at its start. The date tools that used to occupy a bar of
                          their own are behind the Select button: they tick rows by
@@ -1239,6 +1296,7 @@ function assetUrl(string $path): string
                     <header class="bk-bar">
                         <div class="bk-bar-lead">
                             <h1 class="view-title bk-bar-title">Bookkeeping</h1>
+                            <div class="segmented money-pick" data-money-pick hidden></div>
                             <span class="view-count bk-row-count" id="bkRowCount" hidden>0 entries</span>
                             <!-- Invoices in the drop zone that fit a row without a PDF
                                  (bookkeeping.js); opens the list to assign them all. -->
@@ -1657,6 +1715,10 @@ function assetUrl(string $path): string
                         <circle cx="5.5" cy="12" r="1.25"/><circle cx="12" cy="12" r="1.25"/><circle cx="18.5" cy="12" r="1.25"/>
                     </svg>
                     <span>More</span>
+                    <?php if (count($scope['entities']) > 1): ?>
+                    <!-- Phones: whose data is on the page, always in sight. -->
+                    <span class="tab-scope" aria-label="<?= htmlspecialchars($scopeLabel) ?>"><?php foreach ($scope['active'] as $scopeEntity): ?><span class="entity-chip entity-chip--<?= htmlspecialchars($scopeEntity) ?>"><?= htmlspecialchars(Rights::ENTITIES[$scopeEntity]['short']) ?></span><?php endforeach; ?></span>
+                    <?php endif; ?>
                 </button>
             </nav>
         </div>
@@ -2004,6 +2066,9 @@ function assetUrl(string $path): string
                                 <input type="text" id="projectEditCompany" class="form-input" autocomplete="off" placeholder="Company" aria-label="Add a company">
                                 <div class="autocomplete-suggestions" id="projectEditCompanySuggestions"></div>
                             </div>
+                            <!-- Whose project: the company's or the association's (scope.js) -->
+                            <p class="overview-entity" id="projectOverviewEntity" data-ov="view" hidden></p>
+                            <div class="segmented entity-pick" id="projectEditEntity" data-ov="edit" role="radiogroup" aria-label="Whose project" hidden></div>
                             <p class="overview-edited" id="projectOverviewEdited"></p>
                         </div>
                     </div>
@@ -2387,6 +2452,49 @@ function assetUrl(string $path): string
         </div>
 
         <?php if ($isAdmin): ?>
+        <!-- A person's sheet (Users): who they are and what they may do -
+             their role and one line per right. Filled by assets/js/users.js. -->
+        <div class="modal" id="userSheet">
+            <div class="modal-backdrop"></div>
+            <div class="modal-content">
+                <div class="modal-header">
+                    <div class="overview-header-info">
+                        <div class="overview-title-info">
+                            <h2 id="userSheetName"></h2>
+                            <p class="overview-company" id="userSheetEmail"></p>
+                            <p class="overview-edited" id="userSheetMeta"></p>
+                        </div>
+                    </div>
+                    <div class="ov-head-actions">
+                        <button type="button" class="modal-close" id="userSheetClose" aria-label="Close">&times;</button>
+                    </div>
+                </div>
+                <div class="modal-body overview-body">
+                    <div class="overview-section ov-section">
+                        <div class="user-rights" id="userSheetRole"></div>
+                    </div>
+                    <div class="overview-section ov-section">
+                        <h3 class="overview-section-title">Projects</h3>
+                        <div class="user-rights" id="userSheetProjects"></div>
+                    </div>
+                    <div class="overview-section ov-section">
+                        <h3 class="overview-section-title">Money</h3>
+                        <div class="user-rights" id="userSheetMoney"></div>
+                    </div>
+                    <div class="overview-section ov-section">
+                        <h3 class="overview-section-title">Tools</h3>
+                        <div class="user-rights" id="userSheetTools"></div>
+                    </div>
+                    <div class="overview-section ov-section" id="userSheetAccountSection">
+                        <h3 class="overview-section-title">Account</h3>
+                        <div class="user-sheet-actions" id="userSheetAccount"></div>
+                    </div>
+                </div>
+            </div>
+        </div>
+        <?php endif; ?>
+
+        <?php if ($canBookkeeping): ?>
         <!-- Bookkeeping: CSV Import Modal -->
         <div class="modal" id="bkImportModal">
             <div class="modal-backdrop"></div>
@@ -2454,7 +2562,7 @@ function assetUrl(string $path): string
         </div>
         <?php endif; ?>
 
-        <?php if ($isAdmin): ?>
+        <?php if ($canBookkeeping): ?>
         <!-- Bookkeeping: PDF Upload Modal -->
         <div class="modal" id="bkPdfModal">
             <div class="modal-backdrop"></div>
@@ -2520,7 +2628,7 @@ function assetUrl(string $path): string
             </div>
         </div>
 
-        <?php if ($isAdmin): ?>
+        <?php if ($canBookkeeping): ?>
         <!-- Bookkeeping: Confirm Modal -->
         <div class="modal" id="bkConfirmModal">
             <div class="modal-backdrop"></div>
@@ -2585,6 +2693,8 @@ function assetUrl(string $path): string
         <meta name="current-user" content="<?= htmlspecialchars($currentUser['name'] ?? '', ENT_QUOTES, 'UTF-8') ?>">
         <meta name="current-user-id" content="<?= htmlspecialchars((string) ($currentUser['id'] ?? ''), ENT_QUOTES, 'UTF-8') ?>">
         <meta name="current-user-role" content="<?= $isAdmin ? 'admin' : 'member' ?>">
+        <!-- Whose data is on the page and what this person may do (scope.js). -->
+        <meta name="crm-scope" content="<?= htmlspecialchars(json_encode($scope), ENT_QUOTES, 'UTF-8') ?>">
         <meta name="claude-actor-name" content="<?= htmlspecialchars(MCP_ACTOR_NAME, ENT_QUOTES, 'UTF-8') ?>">
 
         <!-- Leaflet JS -->
@@ -2598,10 +2708,11 @@ function assetUrl(string $path): string
         <script src="<?= assetUrl('assets/js/dialog.js') ?>"></script>
         <script src="<?= assetUrl('assets/js/sheet-motion.js') ?>"></script>
         <script src="<?= assetUrl('assets/js/format.js') ?>"></script>
+        <script src="<?= assetUrl('assets/js/scope.js') ?>"></script>
         <script src="<?= assetUrl('assets/js/skeleton.js') ?>"></script>
         <script src="<?= assetUrl('assets/js/products.js') ?>"></script>
         <script src="<?= assetUrl('assets/js/project-payments.js') ?>"></script>
-        <?php if ($isAdmin): ?>
+        <?php if ($canFinance): ?>
         <!-- The revenue forecast and cashflow live in Financials only. -->
         <script src="<?= assetUrl('assets/js/revenue-forecast.js') ?>"></script>
         <script src="<?= assetUrl('assets/js/revenue-forecast-card.js') ?>"></script>

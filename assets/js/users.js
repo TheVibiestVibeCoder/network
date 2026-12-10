@@ -1,7 +1,8 @@
 /**
  * User management panel
  *
- * Admin-only. Invite people, change roles, enable/disable and delete accounts.
+ * Admin-only. Invite people, set each person's role and rights (in their
+ * sheet, #userSheet), enable/disable and delete accounts.
  * Passwords never pass through here: an invite produces a one-time link and the
  * person on the other end chooses their own.
  *
@@ -19,7 +20,9 @@
         me: null,
         busy: false,
         // Meeting assistant (test): whether its permission is offered at all.
-        meetingAvailable: false
+        meetingAvailable: false,
+        // Whose sheet is open (a user id), or null.
+        sheetUserId: null
     };
 
     const els = {};
@@ -140,34 +143,7 @@
             ? 'Has not signed in yet'
             : (lastLogin ? 'Last seen ' + escapeHtml(lastLogin) : 'Never signed in');
 
-        // A role select for everyone but yourself: demoting the account you are
-        // standing in would take the panel away mid-action, and the server
-        // rejects it anyway.
-        const roleControl = isSelf
-            ? ''
-            : `<select class="form-select user-row-role-select" data-user-action="role" data-user-id="${user.id}" title="Change role">
-                   <option value="member"${isAdmin ? '' : ' selected'}>Member</option>
-                   <option value="admin"${isAdmin ? ' selected' : ''}>Admin</option>
-               </select>`;
-
         const resendTitle = isPending ? 'Resend invite link' : 'Send a password reset link';
-
-        // Meeting assistant (test): who may use Claude in the CRM - the
-        // project meeting and the Claude button on the project cards.
-        const meetingControl = state.meetingAvailable
-            ? `<label class="user-permission" title="${user.can_meeting ? 'Can use Claude: project meetings and Claude on project cards - click to take it away' : 'Let them use Claude: project meetings and Claude on project cards'}">
-                   <input type="checkbox" data-user-action="meeting" data-user-id="${user.id}" ${user.can_meeting ? 'checked' : ''}>
-                   <span>Claude</span>
-               </label>`
-            : '';
-
-        // Team calendar: none, see, or see and change (docs/kalender-spec.md).
-        const calendarLevel = user.can_calendar_edit ? 'edit' : (user.can_calendar ? 'view' : 'none');
-        const calendarControl = `<select class="form-select user-row-role-select user-row-calendar-select" data-user-action="calendar" data-user-id="${user.id}" title="Team calendar access">
-                   <option value="none"${calendarLevel === 'none' ? ' selected' : ''}>No calendar</option>
-                   <option value="view"${calendarLevel === 'view' ? ' selected' : ''}>Calendar: view</option>
-                   <option value="edit"${calendarLevel === 'edit' ? ' selected' : ''}>Calendar: edit</option>
-               </select>`;
 
         const toggleBtn = isSelf
             ? ''
@@ -189,7 +165,7 @@
             : `<div class="user-row-avatar">${escapeHtml(getInitials(user.name))}</div>`;
 
         return `
-            <div class="${classes.join(' ')}">
+            <div class="${classes.join(' ')}" data-user-open="${user.id}" tabindex="0" role="button" aria-label="${escapeHtml(user.name)}">
                 ${avatar}
                 <div class="user-row-info">
                     <div class="user-row-name">
@@ -200,9 +176,7 @@
                 </div>
                 <div class="user-row-meta">${meta}</div>
                 <div class="user-row-actions">
-                    ${meetingControl}
-                    ${calendarControl}
-                    ${roleControl}
+                    <span class="user-row-rights">${rightsSummary(user)}</span>
                     <button type="button" class="user-action-btn" data-user-action="resend" data-user-id="${user.id}" title="${resendTitle}">
                         ${ICON_LINK}
                     </button>
@@ -211,6 +185,151 @@
                 </div>
             </div>
         `;
+    }
+
+    // ------------------------------------------------------------------
+    // Rights: what the list shows of them, and the person's sheet
+    // ------------------------------------------------------------------
+
+    /**
+     * The rights, as the server keeps them (includes/Rights.php): each with
+     * its levels, weakest first, and how the sheet words them.
+     */
+    const RIGHTS = {
+        projects_dc: { group: 'projects', entity: 'dc', label: 'Disinfo Consulting', levels: ['none', 'read', 'write'] },
+        projects_da: { group: 'projects', entity: 'da', label: 'Disinfo Awareness', levels: ['none', 'read', 'write'] },
+        finance:     { group: 'money', label: 'Financials and Insights', levels: ['none', 'read', 'write'] },
+        bookkeeping: { group: 'money', label: 'Bookkeeping', levels: ['none', 'write'] },
+        calendar:    { group: 'tools', label: 'Team calendar', levels: ['none', 'read', 'write'] },
+        claude:      { group: 'tools', label: 'Claude', levels: ['none', 'write'] }
+    };
+
+    /** An admin has these in full, whatever is stored. */
+    const ADMIN_FULL = ['projects_dc', 'projects_da', 'finance', 'bookkeeping'];
+
+    function levelWord(right, level) {
+        const onOff = RIGHTS[right].levels.length === 2;
+        if (level === 'none') return onOff ? 'Off' : 'None';
+        if (level === 'read') return 'Read';
+        return onOff ? 'On' : 'Write';
+    }
+
+    function effective(user) {
+        return user.effective_rights || user.rights || {};
+    }
+
+    /** In the list: whose projects (outlined = read only), then the rest in a word each. */
+    function rightsSummary(user) {
+        const have = effective(user);
+        const marks = [];
+        ['dc', 'da'].forEach(entity => {
+            const level = have['projects_' + entity] || 'none';
+            if (level === 'none') return;
+            const name = RIGHTS['projects_' + entity].label;
+            marks.push(`<span class="entity-chip entity-chip--${entity}${level === 'read' ? ' is-read' : ''}" title="${escapeHtml(name)}: ${level === 'read' ? 'read' : 'read and write'}">${entity.toUpperCase()}</span>`);
+        });
+        const words = { finance: 'Finance', bookkeeping: 'Books', calendar: 'Calendar', claude: 'Claude' };
+        Object.keys(words).forEach(right => {
+            if (right === 'claude' && !state.meetingAvailable) return;
+            const level = have[right] || 'none';
+            if (level === 'none') return;
+            marks.push(`<span class="right-mark" title="${escapeHtml(RIGHTS[right].label)}: ${escapeHtml(levelWord(right, level).toLowerCase())}">${words[right]}</span>`);
+        });
+        return marks.join('');
+    }
+
+    function rightLine(user, right) {
+        const spec = RIGHTS[right];
+        // Fixed for an admin: the role carries it.
+        const fixed = user.role === 'admin' && ADMIN_FULL.includes(right);
+        const current = fixed ? 'write' : ((user.rights || {})[right] || 'none');
+        const chip = spec.entity ? `<span class="entity-chip entity-chip--${spec.entity}">${spec.entity.toUpperCase()}</span>` : '';
+        const options = spec.levels.map(level => `
+            <button type="button" class="segmented-btn${current === level ? ' active' : ''}" role="radio"
+                    aria-checked="${current === level ? 'true' : 'false'}" data-right="${right}" data-level="${level}"${fixed ? ' disabled' : ''}>
+                ${levelWord(right, level)}
+            </button>`).join('');
+        return `
+            <div class="user-right">
+                <span class="user-right-name">${chip}${escapeHtml(spec.label)}</span>
+                <div class="segmented${fixed ? ' is-fixed' : ''}" role="radiogroup" aria-label="${escapeHtml(spec.label)}"${fixed ? ' title="Admins always have this"' : ''}>${options}</div>
+            </div>`;
+    }
+
+    function renderSheet() {
+        const user = state.users.find(u => Number(u.id) === Number(state.sheetUserId));
+        if (!user) {
+            closeSheet();
+            return;
+        }
+        const isSelf = state.me && state.me.id !== null && Number(state.me.id) === Number(user.id);
+        const isAdmin = user.role === 'admin';
+        const isPending = user.status === 'invited';
+        const isDisabled = user.status === 'disabled';
+
+        els.sheetName.textContent = user.name;
+        els.sheetEmail.textContent = user.email;
+        const lastLogin = formatDate(user.last_login_at);
+        els.sheetMeta.textContent = isDisabled ? 'Disabled'
+            : (isPending ? 'Invite pending' : (lastLogin ? 'Last seen ' + lastLogin : 'Never signed in'));
+
+        // The role. Nobody changes their own: demoting the account you are
+        // standing in would take this page away, and the server refuses it.
+        els.sheetRole.innerHTML = `
+            <div class="user-right">
+                <span class="user-right-name">Role</span>
+                <div class="segmented${isSelf ? ' is-fixed' : ''}" role="radiogroup" aria-label="Role"${isSelf ? ' title="You cannot change your own role"' : ''}>
+                    ${['member', 'admin'].map(role => `
+                        <button type="button" class="segmented-btn${user.role === role ? ' active' : ''}" role="radio"
+                                aria-checked="${user.role === role ? 'true' : 'false'}" data-role="${role}"${isSelf ? ' disabled' : ''}>
+                            ${role === 'admin' ? 'Admin' : 'Member'}
+                        </button>`).join('')}
+                </div>
+            </div>`;
+
+        const lines = group => Object.keys(RIGHTS)
+            .filter(right => RIGHTS[right].group === group && (right !== 'claude' || state.meetingAvailable))
+            .map(right => rightLine(user, right)).join('');
+        els.sheetProjects.innerHTML = lines('projects');
+        els.sheetMoney.innerHTML = lines('money');
+        els.sheetTools.innerHTML = lines('tools');
+
+        els.sheetAccount.innerHTML = `
+            <button type="button" class="btn btn-secondary btn-small" data-user-action="resend" data-user-id="${user.id}">
+                ${isPending ? 'Resend invite' : 'Send password reset'}
+            </button>
+            ${isSelf ? '' : `
+            <button type="button" class="btn btn-secondary btn-small" data-user-action="${isDisabled ? 'enable' : 'disable'}" data-user-id="${user.id}">
+                ${isDisabled ? 'Enable account' : 'Disable account'}
+            </button>
+            <button type="button" class="btn btn-secondary btn-small btn-danger-text" data-user-action="delete" data-user-id="${user.id}" data-user-name="${escapeHtml(user.name)}">
+                Delete account
+            </button>`}`;
+    }
+
+    function openSheet(userId) {
+        state.sheetUserId = Number(userId);
+        renderSheet();
+        els.sheet.classList.add('active');
+    }
+
+    function closeSheet() {
+        state.sheetUserId = null;
+        if (els.sheet) els.sheet.classList.remove('active');
+    }
+
+    /** One right of one person: saved at once, the sheet and the list drawn again. */
+    async function setRight(userId, right, level) {
+        try {
+            await api('?id=' + encodeURIComponent(userId), {
+                method: 'PATCH',
+                body: JSON.stringify({ right, level })
+            });
+            await load();
+        } catch (e) {
+            showToast(e.message, true);
+            await load();
+        }
     }
 
     const ICON_LINK = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M4.5 12a7.5 7.5 0 1 0 2.2-5.3L4.5 9"/><path d="M4.5 4.5V9H9"/></svg>';
@@ -280,6 +399,7 @@
             state.me = result.me || null;
             state.meetingAvailable = !!result.meeting_available;
             render();
+            if (state.sheetUserId !== null && state.sheetUserId !== undefined) renderSheet();
         } catch (e) {
             els.list.innerHTML =
                 '<div class="users-empty">' + escapeHtml(e.message) + '</div>';
@@ -334,37 +454,6 @@
         }
     }
 
-    /** Meeting assistant (test): give or take away the Claude permission. */
-    async function setMeetingAccess(userId, allowed) {
-        try {
-            await api('?id=' + encodeURIComponent(userId), {
-                method: 'PATCH',
-                body: JSON.stringify({ can_meeting: allowed })
-            });
-            showToast(allowed ? 'Can now use Claude.' : 'Claude permission removed.');
-            await load();
-        } catch (e) {
-            showToast(e.message, true);
-            await load();
-        }
-    }
-
-    /** Team calendar: 'none', 'view' or 'edit'. */
-    async function setCalendarAccess(userId, level) {
-        try {
-            await api('?id=' + encodeURIComponent(userId), {
-                method: 'PATCH',
-                body: JSON.stringify({ can_calendar: level !== 'none', can_calendar_edit: level === 'edit' })
-            });
-            showToast(level === 'edit' ? 'Can now see and change the team calendar.'
-                : (level === 'view' ? 'Can now see the team calendar.' : 'No access to the team calendar.'));
-            await load();
-        } catch (e) {
-            showToast(e.message, true);
-            await load();
-        }
-    }
-
     async function setStatus(userId, status) {
         try {
             await api('?id=' + encodeURIComponent(userId), {
@@ -402,6 +491,7 @@
         try {
             await api('?id=' + encodeURIComponent(userId), { method: 'DELETE' });
             showToast(userName + ' deleted.');
+            closeSheet();
             hideLink();
             await load();
         } catch (e) {
@@ -460,12 +550,17 @@
         const dismissBtn = $('usersLinkDismiss');
         if (dismissBtn) dismissBtn.addEventListener('click', hideLink);
 
-        // Delegated, so rows re-rendered after every change stay live without
-        // rebinding - and so no inline handler is needed under the CSP.
-        els.list.addEventListener('click', function (event) {
-            const trigger = event.target.closest('[data-user-action]');
-            if (!trigger || trigger.tagName === 'SELECT') return;
+        els.sheet = $('userSheet');
+        els.sheetName = $('userSheetName');
+        els.sheetEmail = $('userSheetEmail');
+        els.sheetMeta = $('userSheetMeta');
+        els.sheetRole = $('userSheetRole');
+        els.sheetProjects = $('userSheetProjects');
+        els.sheetMoney = $('userSheetMoney');
+        els.sheetTools = $('userSheetTools');
+        els.sheetAccount = $('userSheetAccount');
 
+        function act(trigger) {
             const action = trigger.getAttribute('data-user-action');
             const userId = trigger.getAttribute('data-user-id');
 
@@ -473,23 +568,54 @@
             else if (action === 'disable') setStatus(userId, 'disabled');
             else if (action === 'enable') setStatus(userId, 'active');
             else if (action === 'delete') remove(userId, trigger.getAttribute('data-user-name') || 'this user');
+        }
+
+        // Delegated, so rows re-rendered after every change stay live without
+        // rebinding - and so no inline handler is needed under the CSP. A row
+        // opens the person's sheet; its buttons do their own thing.
+        els.list.addEventListener('click', function (event) {
+            const trigger = event.target.closest('[data-user-action]');
+            if (trigger) {
+                act(trigger);
+                return;
+            }
+            const row = event.target.closest('[data-user-open]');
+            if (row) openSheet(row.getAttribute('data-user-open'));
+        });
+        els.list.addEventListener('keydown', function (event) {
+            if (event.key !== 'Enter' && event.key !== ' ') return;
+            const row = event.target.closest('[data-user-open]');
+            if (!row || event.target !== row) return;
+            event.preventDefault();
+            openSheet(row.getAttribute('data-user-open'));
         });
 
-        els.list.addEventListener('change', function (event) {
-            const meeting = event.target.closest('input[data-user-action="meeting"]');
-            if (meeting) {
-                setMeetingAccess(meeting.getAttribute('data-user-id'), meeting.checked);
-                return;
-            }
-            const calendar = event.target.closest('select[data-user-action="calendar"]');
-            if (calendar) {
-                setCalendarAccess(calendar.getAttribute('data-user-id'), calendar.value);
-                return;
-            }
-            const select = event.target.closest('select[data-user-action="role"]');
-            if (!select) return;
-            changeRole(select.getAttribute('data-user-id'), select.value);
-        });
+        if (els.sheet) {
+            els.sheet.addEventListener('click', function (event) {
+                const right = event.target.closest('[data-right]');
+                if (right && !right.disabled) {
+                    if (!right.classList.contains('active')) {
+                        setRight(state.sheetUserId, right.getAttribute('data-right'), right.getAttribute('data-level'));
+                    }
+                    return;
+                }
+                const role = event.target.closest('[data-role]');
+                if (role && !role.disabled) {
+                    if (!role.classList.contains('active')) changeRole(state.sheetUserId, role.getAttribute('data-role'));
+                    return;
+                }
+                const trigger = event.target.closest('[data-user-action]');
+                if (trigger) act(trigger);
+            });
+            els.sheet.querySelector('.modal-backdrop').addEventListener('click', closeSheet);
+            $('userSheetClose').addEventListener('click', closeSheet);
+            document.addEventListener('keydown', function (event) {
+                if (event.key === 'Escape' && els.sheet.classList.contains('active')
+                    && !document.querySelector('.crm-dialog.active, .dialog-overlay')) {
+                    closeSheet();
+                }
+            });
+        }
     }
 
     if (document.readyState === 'loading') {

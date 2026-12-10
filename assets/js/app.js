@@ -2140,6 +2140,7 @@
             return {
                 key: `project:${todo.project_id}|contact:${todo.contact_id}`,
                 title: projectLabel,
+                entity: todo.project_entity || null,
                 subtitle: contactLabel,
                 kind: 'project-contact',
                 projectId: Number(todo.project_id),
@@ -2151,6 +2152,7 @@
             return {
                 key: `project:${todo.project_id}`,
                 title: projectLabel,
+                entity: todo.project_entity || null,
                 subtitle: 'Project',
                 kind: 'project',
                 projectId: Number(todo.project_id),
@@ -2221,7 +2223,7 @@
                     <div class="todo-group-header">
                         <div class="todo-group-title-wrap">
                             <span class="todo-group-kind" role="img" aria-label="${meta.projectId ? 'Project' : 'Contact'}" title="${meta.projectId ? 'Project' : 'Contact'}">${kindIcon}</span>
-                            <button type="button" class="todo-group-title todo-group-link" ${opens}>${escapeHtml(meta.title)}</button>
+                            <button type="button" class="todo-group-title todo-group-link" ${opens}>${escapeHtml(meta.title)}</button>${meta.entity && window.CRMScope ? window.CRMScope.chip(meta.entity) : ''}
                             ${subtitle}
                         </div>
                         <span class="todo-group-count">${items.length}</span>
@@ -2490,7 +2492,10 @@
         }
 
         const safeType = assignType === 'project' ? 'project' : 'contact';
-        const options = safeType === 'project' ? (state.allProjects || []) : (state.contacts || []);
+        // A to-do can only be put on a project this person may change.
+        const options = safeType === 'project'
+            ? (state.allProjects || []).filter(p => !window.CRMScope || window.CRMScope.canWriteProject(p))
+            : (state.contacts || []);
         const placeholder = safeType === 'project' ? 'Select project...' : 'Select contact...';
 
         let html = `<option value="">${placeholder}</option>`;
@@ -2603,8 +2608,14 @@
         }
     }
 
+    /** A to-do on a project this person may only read: shown, not changed (ticking off one's own aside). */
+    function isReadOnlyTodo(todo) {
+        return !!(window.CRMScope && todo && todo.project_entity && !window.CRMScope.canWrite(todo.project_entity));
+    }
+
     function renderTodoDetail(todo) {
         const isCompleted = Number(todo.is_completed) === 1;
+        elements.todoDetailModal.classList.toggle('is-readonly', isReadOnlyTodo(todo));
 
         elements.todoDetailTitle.textContent = todo.title || 'To-do';
 
@@ -2730,7 +2741,7 @@
     }
 
     async function enterTodoEdit() {
-        if (!state.viewingTodo) return;
+        if (!state.viewingTodo || isReadOnlyTodo(state.viewingTodo)) return;
         closeTodoLinkForm();
         await showTodoEditFields(state.viewingTodo);
     }
@@ -4733,7 +4744,12 @@
      * full name in the tooltip - or, while the projects are grouped by
      * product, its stage, as the group heading names the product already.
      */
+    /** After a project's name: its tag (titleMark) and, while both organisations are in view, whose it is. */
     function titleTag(project) {
+        return titleMark(project) + (window.CRMScope ? window.CRMScope.chip(project.entity) : '');
+    }
+
+    function titleMark(project) {
         if (state.projectSortField === 'product') {
             const stage = project.stage || 'Lead';
             return `<span class="title-tag is-stage stage-${escapeHtml(stage.toLowerCase().replace(/ /g, '-'))}" title="${escapeHtml(window.CRMFormat.stage(stage))}">${escapeHtml(window.CRMFormat.stage(stage))}</span>`;
@@ -5049,8 +5065,29 @@
         }
     }
 
+    /**
+     * Whose project it is, under its name - and whether this person may only
+     * read it: then the sheet shows everything and offers no way to change it
+     * (the server refuses the changes either way, see includes/Rights.php).
+     */
+    function renderProjectEntity(project) {
+        const Scope = window.CRMScope;
+        const line = document.getElementById('projectOverviewEntity');
+        const readOnly = !!(Scope && project && !Scope.canWriteProject(project));
+        elements.projectOverviewModal.classList.toggle('is-readonly', readOnly);
+        if (!line) return;
+        const known = Scope && project && Scope.name(project.entity);
+        // Worth a line while there is more than one organisation to tell apart.
+        line.hidden = !known || Scope.entities.length < 2;
+        line.innerHTML = known
+            ? Scope.chip(project.entity, true) + escapeHtml(Scope.name(project.entity))
+                + (readOnly ? '<span class="readonly-note">Read only</span>' : '')
+            : '';
+    }
+
     function renderProjectOverview(project, contacts, tags, notes = [], todos = []) {
         elements.projectOverviewName.textContent = project.name;
+        renderProjectEntity(project);
         elements.projectOverviewCompany.innerHTML = companyLinks(project);
         setEditedLine(elements.projectOverviewEdited, project);
         setAssigneeControl(elements.projectOverviewAssignee, 'project', project);
@@ -5412,6 +5449,9 @@
     function enterProjectEdit() {
         const project = state.viewingProject;
         if (!project) return;
+        // A project this person may only read stays as it is.
+        if (window.CRMScope && !window.CRMScope.canWriteProject(project)) return;
+        bindProjectEntityPick(project.entity || null);
 
         elements.projectEditName.value = project.name || '';
         state.projectEditCompanies = (project.companies || []).map(c => ({ id: Number(c.id), name: c.name }));
@@ -5433,6 +5473,18 @@
         elements.saveProjectEditBtn.textContent = 'Save';
         elements.projectOverviewModal.classList.add('is-editing');
         elements.projectEditName.focus();
+    }
+
+    /** The "whose project" choice of the sheet being edited (scope.js). */
+    function bindProjectEntityPick(selected) {
+        const box = document.getElementById('projectEditEntity');
+        state.projectEntityPick = null;
+        if (!box || !window.CRMScope) return;
+        if (window.CRMScope.entities.length < 2) {
+            box.hidden = true;
+            return;
+        }
+        state.projectEntityPick = window.CRMScope.pick(box, selected);
     }
 
     function isNewProject() {
@@ -5501,6 +5553,9 @@
         }
 
         elements.projectOverviewName.textContent = 'New Project';
+        renderProjectEntity(null);
+        // The organisation in view; with both in view it has to be chosen.
+        bindProjectEntityPick(window.CRMScope ? window.CRMScope.defaultEntity() : null);
         setEditedLine(elements.projectOverviewEdited, null);
         // No record id yet: choosing someone only marks the sheet;
         // saveProjectEdit() applies it once the project exists.
@@ -5564,6 +5619,17 @@
             return;
         }
 
+        // Whose project: has to be said, with more than one to choose from.
+        const entity = state.projectEntityPick ? state.projectEntityPick.get() : null;
+        if (state.projectEntityPick && !entity) {
+            const box = document.getElementById('projectEditEntity');
+            box.classList.add('is-invalid');
+            box.scrollIntoView({ block: 'center', behavior: 'smooth' });
+            const first = box.querySelector('button');
+            if (first) first.focus();
+            return;
+        }
+
         // Budgets as typed or pasted: "18.000", "18,000.00" and "18000" are all 18000.
         const budget = [elements.projectEditBudgetMin, elements.projectEditBudgetMax].map(input => {
             const n = window.CRMAmount ? window.CRMAmount.read(input) : (input.value === '' ? null : Number(input.value));
@@ -5623,6 +5689,7 @@
             estimated_completion: elements.projectEditEstCompletion.value || null,
             payments: payments.payments
         };
+        if (entity) data.entity = entity;
 
         elements.saveProjectEditBtn.disabled = true;
         try {
@@ -7150,6 +7217,8 @@
         // Add project button
         if (elements.addProjectBtn) {
             elements.addProjectBtn.addEventListener('click', openNewProject);
+            // Nobody without the right to change projects gets to start one.
+            if (window.CRMScope && window.CRMScope.writable().length === 0) elements.addProjectBtn.hidden = true;
         }
 
         // Cards or list

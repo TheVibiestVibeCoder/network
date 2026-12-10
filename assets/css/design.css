@@ -12352,32 +12352,32 @@ details.import-instructions p {
 }
 
 /* A description or "About" with nothing in it is not shown while reading. */
-:is(#projectOverviewModal, #todoDetailModal, #overviewModal, #eventSheet, #reviewDetailModal, #companyNotesModal):not(.is-editing) .ov-text-section:has(> .detail-value.detail-empty[data-ov="view"]):not(:has(.ov-claude-summary:not([hidden]))) {
+:is(#projectOverviewModal, #todoDetailModal, #overviewModal, #eventSheet, #reviewDetailModal, #companyNotesModal, #userSheet):not(.is-editing) .ov-text-section:has(> .detail-value.detail-empty[data-ov="view"]):not(:has(.ov-claude-summary:not([hidden]))) {
     display: none;
 }
 
 /* ---- Header ---- */
 
-:is(#projectOverviewModal, #todoDetailModal, #overviewModal, #eventSheet, #reviewDetailModal, #companyNotesModal) .modal-header {
+:is(#projectOverviewModal, #todoDetailModal, #overviewModal, #eventSheet, #reviewDetailModal, #companyNotesModal, #userSheet) .modal-header {
     padding: 26px 28px 8px;
     border-bottom: 0;
 }
 
-:is(#projectOverviewModal, #todoDetailModal, #overviewModal, #eventSheet, #reviewDetailModal, #companyNotesModal) .overview-title-info h2 {
+:is(#projectOverviewModal, #todoDetailModal, #overviewModal, #eventSheet, #reviewDetailModal, #companyNotesModal, #userSheet) .overview-title-info h2 {
     font-size: var(--t-2xl);
     font-weight: 700;
     line-height: 1.2;
     letter-spacing: -0.02em;
 }
 
-:is(#projectOverviewModal, #todoDetailModal, #overviewModal, #eventSheet, #reviewDetailModal, #companyNotesModal) .overview-company {
+:is(#projectOverviewModal, #todoDetailModal, #overviewModal, #eventSheet, #reviewDetailModal, #companyNotesModal, #userSheet) .overview-company {
     margin-top: 6px;
     font-size: var(--t-md);
     color: var(--c-ink-3);
 }
 
 /* The name and the company are written where they are read: no frame. */
-:is(#projectOverviewModal, #todoDetailModal, #overviewModal, #eventSheet, #reviewDetailModal, #companyNotesModal) .ov-edit-title {
+:is(#projectOverviewModal, #todoDetailModal, #overviewModal, #eventSheet, #reviewDetailModal, #companyNotesModal, #userSheet) .ov-edit-title {
     width: calc(100% + 10px);
     height: 40px;
     margin-left: -10px;
@@ -12392,7 +12392,7 @@ details.import-instructions p {
     color: var(--c-ink);
 }
 
-:is(#projectOverviewModal, #todoDetailModal, #overviewModal, #eventSheet, #reviewDetailModal, #companyNotesModal) :is(.ov-edit-company .form-input, .ov-edit-sub) {
+:is(#projectOverviewModal, #todoDetailModal, #overviewModal, #eventSheet, #reviewDetailModal, #companyNotesModal, #userSheet) :is(.ov-edit-company .form-input, .ov-edit-sub) {
     width: calc(100% + 10px);
     height: 32px;
     margin-left: -10px;
@@ -12405,25 +12405,25 @@ details.import-instructions p {
     color: var(--c-ink-2);
 }
 
-:is(#projectOverviewModal, #todoDetailModal, #overviewModal, #eventSheet, #reviewDetailModal, #companyNotesModal) .ov-edit-company {
+:is(#projectOverviewModal, #todoDetailModal, #overviewModal, #eventSheet, #reviewDetailModal, #companyNotesModal, #userSheet) .ov-edit-company {
     margin: 4px 0 0;
 }
 
-:is(#projectOverviewModal, #todoDetailModal, #overviewModal, #eventSheet, #reviewDetailModal, #companyNotesModal) .ov-edit-company .form-input {
+:is(#projectOverviewModal, #todoDetailModal, #overviewModal, #eventSheet, #reviewDetailModal, #companyNotesModal, #userSheet) .ov-edit-company .form-input {
     width: calc(100% + 10px);
 }
 
-:is(#projectOverviewModal, #todoDetailModal, #overviewModal, #eventSheet, #reviewDetailModal, #companyNotesModal) :is(.ov-edit-title, .ov-edit-sub, .ov-edit-company .form-input)::placeholder {
+:is(#projectOverviewModal, #todoDetailModal, #overviewModal, #eventSheet, #reviewDetailModal, #companyNotesModal, #userSheet) :is(.ov-edit-title, .ov-edit-sub, .ov-edit-company .form-input)::placeholder {
     color: var(--c-ink-4);
     opacity: 1;
 }
 
-:is(#projectOverviewModal, #todoDetailModal, #overviewModal, #eventSheet, #reviewDetailModal, #companyNotesModal) :is(.ov-edit-title, .ov-edit-sub, .ov-edit-company .form-input):is(:hover, :focus) {
+:is(#projectOverviewModal, #todoDetailModal, #overviewModal, #eventSheet, #reviewDetailModal, #companyNotesModal, #userSheet) :is(.ov-edit-title, .ov-edit-sub, .ov-edit-company .form-input):is(:hover, :focus) {
     background: var(--c-tint-3);
     box-shadow: none;
 }
 
-:is(#projectOverviewModal, #todoDetailModal, #overviewModal, #eventSheet, #reviewDetailModal, #companyNotesModal) .ov-edit-title.is-invalid {
+:is(#projectOverviewModal, #todoDetailModal, #overviewModal, #eventSheet, #reviewDetailModal, #companyNotesModal, #userSheet) .ov-edit-title.is-invalid {
     box-shadow: inset 0 -2px 0 var(--c-danger);
 }
 
@@ -12446,7 +12446,7 @@ details.import-instructions p {
     display: none;
 }
 
-:is(#projectOverviewModal, #todoDetailModal, #overviewModal, #eventSheet, #reviewDetailModal, #companyNotesModal) .ov-head-assignee .assignee-bar {
+:is(#projectOverviewModal, #todoDetailModal, #overviewModal, #eventSheet, #reviewDetailModal, #companyNotesModal, #userSheet) .ov-head-assignee .assignee-bar {
     display: flex;
     align-items: center;
     gap: 4px;
@@ -12457,34 +12457,34 @@ details.import-instructions p {
     transition: border-color var(--dur-1) var(--ease);
 }
 
-:is(#projectOverviewModal, #todoDetailModal, #overviewModal, #eventSheet, #reviewDetailModal, #companyNotesModal) .ov-head-assignee .assignee-bar:is(:hover, :focus-within) {
+:is(#projectOverviewModal, #todoDetailModal, #overviewModal, #eventSheet, #reviewDetailModal, #companyNotesModal, #userSheet) .ov-head-assignee .assignee-bar:is(:hover, :focus-within) {
     border-color: var(--c-accent);
 }
 
-:is(#projectOverviewModal, #todoDetailModal, #overviewModal, #eventSheet, #reviewDetailModal, #companyNotesModal) .ov-head-assignee .assignee-bar-face,
-:is(#projectOverviewModal, #todoDetailModal, #overviewModal, #eventSheet, #reviewDetailModal, #companyNotesModal) .ov-head-assignee .assignee-bar:is(:hover, :focus-within) .assignee-bar-face {
+:is(#projectOverviewModal, #todoDetailModal, #overviewModal, #eventSheet, #reviewDetailModal, #companyNotesModal, #userSheet) .ov-head-assignee .assignee-bar-face,
+:is(#projectOverviewModal, #todoDetailModal, #overviewModal, #eventSheet, #reviewDetailModal, #companyNotesModal, #userSheet) .ov-head-assignee .assignee-bar:is(:hover, :focus-within) .assignee-bar-face {
     width: 30px;
     height: 30px;
     box-shadow: none;
 }
 
-:is(#projectOverviewModal, #todoDetailModal, #overviewModal, #eventSheet, #reviewDetailModal, #companyNotesModal) .ov-head-assignee .assignee-bar-chevron {
+:is(#projectOverviewModal, #todoDetailModal, #overviewModal, #eventSheet, #reviewDetailModal, #companyNotesModal, #userSheet) .ov-head-assignee .assignee-bar-chevron {
     display: block;
     flex: none;
     color: var(--c-ink-3);
 }
 
-:is(#projectOverviewModal, #todoDetailModal, #overviewModal, #eventSheet, #reviewDetailModal, #companyNotesModal) .ov-head-actions {
+:is(#projectOverviewModal, #todoDetailModal, #overviewModal, #eventSheet, #reviewDetailModal, #companyNotesModal, #userSheet) .ov-head-actions {
     gap: 4px;
 }
 
 /* ---- Body: sections under hairlines ---- */
 
-:is(#projectOverviewModal, #todoDetailModal, #overviewModal, #eventSheet, #reviewDetailModal, #companyNotesModal) .overview-body {
+:is(#projectOverviewModal, #todoDetailModal, #overviewModal, #eventSheet, #reviewDetailModal, #companyNotesModal, #userSheet) .overview-body {
     padding: 10px 28px 28px;
 }
 
-:is(#projectOverviewModal, #todoDetailModal, #overviewModal, #eventSheet, #reviewDetailModal, #companyNotesModal) .overview-section {
+:is(#projectOverviewModal, #todoDetailModal, #overviewModal, #eventSheet, #reviewDetailModal, #companyNotesModal, #userSheet) .overview-section {
     display: flex;
     flex-direction: column;
     gap: 12px;
@@ -12492,21 +12492,21 @@ details.import-instructions p {
     padding: 20px 0;
 }
 
-:is(#projectOverviewModal, #todoDetailModal, #overviewModal, #eventSheet, #reviewDetailModal, #companyNotesModal) .overview-section ~ .overview-section {
+:is(#projectOverviewModal, #todoDetailModal, #overviewModal, #eventSheet, #reviewDetailModal, #companyNotesModal, #userSheet) .overview-section ~ .overview-section {
     border-top: 1px solid var(--c-line-2);
 }
 
-:is(#projectOverviewModal, #todoDetailModal, #overviewModal, #eventSheet, #reviewDetailModal, #companyNotesModal) .overview-section:last-child {
+:is(#projectOverviewModal, #todoDetailModal, #overviewModal, #eventSheet, #reviewDetailModal, #companyNotesModal, #userSheet) .overview-section:last-child {
     padding-bottom: 4px;
 }
 
-:is(#projectOverviewModal, #todoDetailModal, #overviewModal, #eventSheet, #reviewDetailModal, #companyNotesModal) .overview-section > :empty:not(textarea, input, select),
-:is(#projectOverviewModal, #todoDetailModal, #overviewModal, #eventSheet, #reviewDetailModal, #companyNotesModal) .overview-section > :has(> .empty-hint:only-child),
-:is(#projectOverviewModal, #todoDetailModal, #overviewModal, #eventSheet, #reviewDetailModal, #companyNotesModal) .overview-section > .tcal-linked:has(> .tcal-linked-empty:only-child) {
+:is(#projectOverviewModal, #todoDetailModal, #overviewModal, #eventSheet, #reviewDetailModal, #companyNotesModal, #userSheet) .overview-section > :empty:not(textarea, input, select),
+:is(#projectOverviewModal, #todoDetailModal, #overviewModal, #eventSheet, #reviewDetailModal, #companyNotesModal, #userSheet) .overview-section > :has(> .empty-hint:only-child),
+:is(#projectOverviewModal, #todoDetailModal, #overviewModal, #eventSheet, #reviewDetailModal, #companyNotesModal, #userSheet) .overview-section > .tcal-linked:has(> .tcal-linked-empty:only-child) {
     display: none;
 }
 
-:is(#projectOverviewModal, #todoDetailModal, #overviewModal, #eventSheet, #reviewDetailModal, #companyNotesModal) .overview-section-title {
+:is(#projectOverviewModal, #todoDetailModal, #overviewModal, #eventSheet, #reviewDetailModal, #companyNotesModal, #userSheet) .overview-section-title {
     margin: 0;
     font-size: var(--t-md);
     font-weight: 600;
@@ -12514,14 +12514,14 @@ details.import-instructions p {
     color: var(--c-ink);
 }
 
-:is(#projectOverviewModal, #todoDetailModal, #overviewModal, #eventSheet, #reviewDetailModal, #companyNotesModal) .ov-section-head {
+:is(#projectOverviewModal, #todoDetailModal, #overviewModal, #eventSheet, #reviewDetailModal, #companyNotesModal, #userSheet) .ov-section-head {
     margin: 0;
 }
 
 /* ---- Facts: label over field (editing) or value (reading) ---- */
 
-:is(#projectOverviewModal, #todoDetailModal, #overviewModal, #eventSheet, #reviewDetailModal, #companyNotesModal) .overview-details,
-:is(#projectOverviewModal, #todoDetailModal, #overviewModal, #eventSheet, #reviewDetailModal, #companyNotesModal).is-editing .overview-details {
+:is(#projectOverviewModal, #todoDetailModal, #overviewModal, #eventSheet, #reviewDetailModal, #companyNotesModal, #userSheet) .overview-details,
+:is(#projectOverviewModal, #todoDetailModal, #overviewModal, #eventSheet, #reviewDetailModal, #companyNotesModal, #userSheet).is-editing .overview-details {
     display: grid;
     grid-template-columns: repeat(3, minmax(0, 1fr));
     gap: 18px 16px;
@@ -12533,47 +12533,47 @@ details.import-instructions p {
     overflow: visible;
 }
 
-:is(#projectOverviewModal, #todoDetailModal, #overviewModal, #eventSheet, #reviewDetailModal, #companyNotesModal) .overview-details.ov-details-2 {
+:is(#projectOverviewModal, #todoDetailModal, #overviewModal, #eventSheet, #reviewDetailModal, #companyNotesModal, #userSheet) .overview-details.ov-details-2 {
     grid-template-columns: repeat(2, minmax(0, 1fr));
 }
 
-:is(#projectOverviewModal, #todoDetailModal, #overviewModal, #eventSheet, #reviewDetailModal, #companyNotesModal) .overview-detail-item {
+:is(#projectOverviewModal, #todoDetailModal, #overviewModal, #eventSheet, #reviewDetailModal, #companyNotesModal, #userSheet) .overview-detail-item {
     gap: 8px;
     padding: 0;
 }
 
 /* Claude's summary is a tinted panel, not a frameless field: it keeps its
    inner margins (project-summary.css). */
-:is(#projectOverviewModal, #todoDetailModal, #overviewModal, #eventSheet, #reviewDetailModal, #companyNotesModal) .overview-detail-item.ov-claude-summary {
+:is(#projectOverviewModal, #todoDetailModal, #overviewModal, #eventSheet, #reviewDetailModal, #companyNotesModal, #userSheet) .overview-detail-item.ov-claude-summary {
     gap: 2px;
     padding: 12px 14px 13px;
 }
 
-:is(#projectOverviewModal, #todoDetailModal, #overviewModal, #eventSheet, #reviewDetailModal, #companyNotesModal) .overview-detail-item.ov-span-2 {
+:is(#projectOverviewModal, #todoDetailModal, #overviewModal, #eventSheet, #reviewDetailModal, #companyNotesModal, #userSheet) .overview-detail-item.ov-span-2 {
     grid-column: span 2;
 }
 
-:is(#projectOverviewModal, #todoDetailModal, #overviewModal, #eventSheet, #reviewDetailModal, #companyNotesModal) .detail-label {
+:is(#projectOverviewModal, #todoDetailModal, #overviewModal, #eventSheet, #reviewDetailModal, #companyNotesModal, #userSheet) .detail-label {
     font-size: var(--t-sm);
     font-weight: 600;
     color: var(--c-ink-2);
 }
 
-:is(#projectOverviewModal, #todoDetailModal, #overviewModal, #eventSheet, #reviewDetailModal, #companyNotesModal) .detail-value {
+:is(#projectOverviewModal, #todoDetailModal, #overviewModal, #eventSheet, #reviewDetailModal, #companyNotesModal, #userSheet) .detail-value {
     font-size: var(--t-md);
     font-weight: 500;
     color: var(--c-ink);
 }
 
-:is(#projectOverviewModal, #todoDetailModal, #overviewModal, #eventSheet, #reviewDetailModal, #companyNotesModal) .ov-text-section > .detail-value {
+:is(#projectOverviewModal, #todoDetailModal, #overviewModal, #eventSheet, #reviewDetailModal, #companyNotesModal, #userSheet) .ov-text-section > .detail-value {
     font-weight: 400;
     line-height: 1.55;
     white-space: pre-wrap;
 }
 
 /* The fields: grey and frameless until focused. */
-:is(#projectOverviewModal, #todoDetailModal, #overviewModal, #eventSheet, #reviewDetailModal, #companyNotesModal) .ov-field,
-:is(#projectOverviewModal, #todoDetailModal, #overviewModal, #eventSheet, #reviewDetailModal, #companyNotesModal) .ov-field-box {
+:is(#projectOverviewModal, #todoDetailModal, #overviewModal, #eventSheet, #reviewDetailModal, #companyNotesModal, #userSheet) .ov-field,
+:is(#projectOverviewModal, #todoDetailModal, #overviewModal, #eventSheet, #reviewDetailModal, #companyNotesModal, #userSheet) .ov-field-box {
     width: 100%;
     height: 46px;
     padding: 0 14px;
@@ -12587,7 +12587,7 @@ details.import-instructions p {
     transition: background-color var(--dur-1) var(--ease), border-color var(--dur-1) var(--ease), box-shadow var(--dur-1) var(--ease);
 }
 
-:is(#projectOverviewModal, #todoDetailModal, #overviewModal, #eventSheet, #reviewDetailModal, #companyNotesModal) textarea.ov-field {
+:is(#projectOverviewModal, #todoDetailModal, #overviewModal, #eventSheet, #reviewDetailModal, #companyNotesModal, #userSheet) textarea.ov-field {
     height: auto;
     min-height: 104px;
     padding: 12px 14px;
@@ -12595,41 +12595,41 @@ details.import-instructions p {
     line-height: 1.5;
 }
 
-:is(#projectOverviewModal, #todoDetailModal, #overviewModal, #eventSheet, #reviewDetailModal, #companyNotesModal) select.ov-field {
+:is(#projectOverviewModal, #todoDetailModal, #overviewModal, #eventSheet, #reviewDetailModal, #companyNotesModal, #userSheet) select.ov-field {
     padding-right: 36px;
     background-position: right 14px center;
 }
 
-:is(#projectOverviewModal, #todoDetailModal, #overviewModal, #eventSheet, #reviewDetailModal, #companyNotesModal) .ov-field::placeholder {
+:is(#projectOverviewModal, #todoDetailModal, #overviewModal, #eventSheet, #reviewDetailModal, #companyNotesModal, #userSheet) .ov-field::placeholder {
     color: var(--c-ink-4);
     font-weight: 400;
     opacity: 1;
 }
 
-:is(#projectOverviewModal, #todoDetailModal, #overviewModal, #eventSheet, #reviewDetailModal, #companyNotesModal) .ov-field:focus,
-:is(#projectOverviewModal, #todoDetailModal, #overviewModal, #eventSheet, #reviewDetailModal, #companyNotesModal) .ov-field-box:focus-within {
+:is(#projectOverviewModal, #todoDetailModal, #overviewModal, #eventSheet, #reviewDetailModal, #companyNotesModal, #userSheet) .ov-field:focus,
+:is(#projectOverviewModal, #todoDetailModal, #overviewModal, #eventSheet, #reviewDetailModal, #companyNotesModal, #userSheet) .ov-field-box:focus-within {
     border-color: var(--c-accent);
     background-color: var(--c-surface);
     box-shadow: 0 0 0 3px var(--c-accent-soft);
     outline: none;
 }
 
-:is(#projectOverviewModal, #todoDetailModal, #overviewModal, #eventSheet, #reviewDetailModal, #companyNotesModal) .ov-field.is-invalid,
-:is(#projectOverviewModal, #todoDetailModal, #overviewModal, #eventSheet, #reviewDetailModal, #companyNotesModal) .ov-field-box:has(.is-invalid) {
+:is(#projectOverviewModal, #todoDetailModal, #overviewModal, #eventSheet, #reviewDetailModal, #companyNotesModal, #userSheet) .ov-field.is-invalid,
+:is(#projectOverviewModal, #todoDetailModal, #overviewModal, #eventSheet, #reviewDetailModal, #companyNotesModal, #userSheet) .ov-field-box:has(.is-invalid) {
     border-color: var(--c-danger);
     box-shadow: 0 0 0 3px var(--c-danger-soft);
 }
 
 /* One field with its parts inside: "Min – Max €", "0-100 %". */
-:is(#projectOverviewModal, #todoDetailModal, #overviewModal, #eventSheet, #reviewDetailModal, #companyNotesModal) .ov-field-box {
+:is(#projectOverviewModal, #todoDetailModal, #overviewModal, #eventSheet, #reviewDetailModal, #companyNotesModal, #userSheet) .ov-field-box {
     display: flex;
     align-items: center;
     gap: 8px;
 }
 
-:is(#projectOverviewModal, #todoDetailModal, #overviewModal, #eventSheet, #reviewDetailModal, #companyNotesModal) .ov-field-box .ov-field,
-:is(#projectOverviewModal, #todoDetailModal, #overviewModal, #eventSheet, #reviewDetailModal, #companyNotesModal) .ov-field-box .ov-field:focus,
-:is(#projectOverviewModal, #todoDetailModal, #overviewModal, #eventSheet, #reviewDetailModal, #companyNotesModal) .ov-field-box .ov-field.is-invalid {
+:is(#projectOverviewModal, #todoDetailModal, #overviewModal, #eventSheet, #reviewDetailModal, #companyNotesModal, #userSheet) .ov-field-box .ov-field,
+:is(#projectOverviewModal, #todoDetailModal, #overviewModal, #eventSheet, #reviewDetailModal, #companyNotesModal, #userSheet) .ov-field-box .ov-field:focus,
+:is(#projectOverviewModal, #todoDetailModal, #overviewModal, #eventSheet, #reviewDetailModal, #companyNotesModal, #userSheet) .ov-field-box .ov-field.is-invalid {
     flex: 1 1 0;
     min-width: 0;
     height: 100%;
@@ -12640,13 +12640,13 @@ details.import-instructions p {
     box-shadow: none;
 }
 
-:is(#projectOverviewModal, #todoDetailModal, #overviewModal, #eventSheet, #reviewDetailModal, #companyNotesModal) .ov-field-box input[type="number"] {
+:is(#projectOverviewModal, #todoDetailModal, #overviewModal, #eventSheet, #reviewDetailModal, #companyNotesModal, #userSheet) .ov-field-box input[type="number"] {
     -moz-appearance: textfield;
     appearance: textfield;
 }
 
-:is(#projectOverviewModal, #todoDetailModal, #overviewModal, #eventSheet, #reviewDetailModal, #companyNotesModal) .ov-field-box input[type="number"]::-webkit-inner-spin-button,
-:is(#projectOverviewModal, #todoDetailModal, #overviewModal, #eventSheet, #reviewDetailModal, #companyNotesModal) .ov-field-box input[type="number"]::-webkit-outer-spin-button {
+:is(#projectOverviewModal, #todoDetailModal, #overviewModal, #eventSheet, #reviewDetailModal, #companyNotesModal, #userSheet) .ov-field-box input[type="number"]::-webkit-inner-spin-button,
+:is(#projectOverviewModal, #todoDetailModal, #overviewModal, #eventSheet, #reviewDetailModal, #companyNotesModal, #userSheet) .ov-field-box input[type="number"]::-webkit-outer-spin-button {
     -webkit-appearance: none;
     margin: 0;
 }
@@ -12663,11 +12663,11 @@ details.import-instructions p {
 }
 
 /* Payments: the partial / in full switch on the right of the heading. */
-:is(#projectOverviewModal, #todoDetailModal, #overviewModal, #eventSheet, #reviewDetailModal, #companyNotesModal) .ppay-section {
+:is(#projectOverviewModal, #todoDetailModal, #overviewModal, #eventSheet, #reviewDetailModal, #companyNotesModal, #userSheet) .ppay-section {
     position: relative;
 }
 
-:is(#projectOverviewModal, #todoDetailModal, #overviewModal, #eventSheet, #reviewDetailModal, #companyNotesModal) .ppay-section .ppay-mode.segmented {
+:is(#projectOverviewModal, #todoDetailModal, #overviewModal, #eventSheet, #reviewDetailModal, #companyNotesModal, #userSheet) .ppay-section .ppay-mode.segmented {
     position: absolute;
     top: 12px;
     right: 0;
@@ -12675,12 +12675,12 @@ details.import-instructions p {
 
 /* ---- Footer ---- */
 
-:is(#projectOverviewModal, #todoDetailModal, #overviewModal, #eventSheet, #reviewDetailModal, #companyNotesModal) .modal-footer {
+:is(#projectOverviewModal, #todoDetailModal, #overviewModal, #eventSheet, #reviewDetailModal, #companyNotesModal, #userSheet) .modal-footer {
     padding: 16px 28px;
     border-top-color: var(--c-line-2);
 }
 
-:is(#projectOverviewModal, #todoDetailModal, #overviewModal, #eventSheet, #reviewDetailModal, #companyNotesModal) .modal-footer .btn {
+:is(#projectOverviewModal, #todoDetailModal, #overviewModal, #eventSheet, #reviewDetailModal, #companyNotesModal, #userSheet) .modal-footer .btn {
     min-height: 44px;
     padding-left: 20px;
     padding-right: 20px;
@@ -12724,56 +12724,56 @@ details.import-instructions p {
 @media (max-width: 768px) {
     /* The actions take their own row above the name, so the name has the
        sheet's whole width instead of a narrow column beside five buttons. */
-    :is(#projectOverviewModal, #todoDetailModal, #overviewModal, #eventSheet, #reviewDetailModal, #companyNotesModal) .modal-header {
+    :is(#projectOverviewModal, #todoDetailModal, #overviewModal, #eventSheet, #reviewDetailModal, #companyNotesModal, #userSheet) .modal-header {
         padding: 26px 18px 6px;
     }
 
-    :is(#projectOverviewModal, #todoDetailModal, #overviewModal, #eventSheet, #reviewDetailModal, #companyNotesModal) .modal-header:has(> .ov-head-actions) {
+    :is(#projectOverviewModal, #todoDetailModal, #overviewModal, #eventSheet, #reviewDetailModal, #companyNotesModal, #userSheet) .modal-header:has(> .ov-head-actions) {
         flex-wrap: wrap;
         gap: 4px;
         padding-top: 20px;
     }
 
-    :is(#projectOverviewModal, #todoDetailModal, #overviewModal, #eventSheet, #reviewDetailModal, #companyNotesModal) .modal-header > .ov-head-actions {
+    :is(#projectOverviewModal, #todoDetailModal, #overviewModal, #eventSheet, #reviewDetailModal, #companyNotesModal, #userSheet) .modal-header > .ov-head-actions {
         order: -1;
         flex: 1 1 100%;
         justify-content: flex-end;
         margin: 0 -8px 0 0;
     }
 
-    :is(#projectOverviewModal, #todoDetailModal, #overviewModal, #eventSheet, #reviewDetailModal, #companyNotesModal) .modal-header:has(> .ov-head-actions) > .overview-header-info {
+    :is(#projectOverviewModal, #todoDetailModal, #overviewModal, #eventSheet, #reviewDetailModal, #companyNotesModal, #userSheet) .modal-header:has(> .ov-head-actions) > .overview-header-info {
         flex: 1 1 100%;
     }
 
     /* "Last edited by Livio, just now" wraps as whole pieces, never word by word. */
-    :is(#projectOverviewModal, #todoDetailModal, #overviewModal, #eventSheet, #reviewDetailModal, #companyNotesModal) .edited-by {
+    :is(#projectOverviewModal, #todoDetailModal, #overviewModal, #eventSheet, #reviewDetailModal, #companyNotesModal, #userSheet) .edited-by {
         flex-wrap: wrap;
         white-space: nowrap;
     }
 
-    :is(#projectOverviewModal, #todoDetailModal, #overviewModal, #eventSheet, #reviewDetailModal, #companyNotesModal) .overview-title-info h2,
-    :is(#projectOverviewModal, #todoDetailModal, #overviewModal, #eventSheet, #reviewDetailModal, #companyNotesModal) .ov-edit-title {
+    :is(#projectOverviewModal, #todoDetailModal, #overviewModal, #eventSheet, #reviewDetailModal, #companyNotesModal, #userSheet) .overview-title-info h2,
+    :is(#projectOverviewModal, #todoDetailModal, #overviewModal, #eventSheet, #reviewDetailModal, #companyNotesModal, #userSheet) .ov-edit-title {
         font-size: 22px !important;
     }
 
-    :is(#projectOverviewModal, #todoDetailModal, #overviewModal, #eventSheet, #reviewDetailModal, #companyNotesModal) .overview-body {
+    :is(#projectOverviewModal, #todoDetailModal, #overviewModal, #eventSheet, #reviewDetailModal, #companyNotesModal, #userSheet) .overview-body {
         padding: 6px 18px 22px;
     }
 
-    :is(#projectOverviewModal, #todoDetailModal, #overviewModal, #eventSheet, #reviewDetailModal, #companyNotesModal) .modal-footer {
+    :is(#projectOverviewModal, #todoDetailModal, #overviewModal, #eventSheet, #reviewDetailModal, #companyNotesModal, #userSheet) .modal-footer {
         padding: 12px 18px;
     }
 
-    :is(#projectOverviewModal, #todoDetailModal, #overviewModal, #eventSheet, #reviewDetailModal, #companyNotesModal) .overview-details,
-    :is(#projectOverviewModal, #todoDetailModal, #overviewModal, #eventSheet, #reviewDetailModal, #companyNotesModal).is-editing .overview-details {
+    :is(#projectOverviewModal, #todoDetailModal, #overviewModal, #eventSheet, #reviewDetailModal, #companyNotesModal, #userSheet) .overview-details,
+    :is(#projectOverviewModal, #todoDetailModal, #overviewModal, #eventSheet, #reviewDetailModal, #companyNotesModal, #userSheet).is-editing .overview-details {
         grid-template-columns: repeat(2, minmax(0, 1fr));
     }
 
-    :is(#projectOverviewModal, #todoDetailModal, #overviewModal, #eventSheet, #reviewDetailModal, #companyNotesModal) .overview-detail-item.ov-span-2 {
+    :is(#projectOverviewModal, #todoDetailModal, #overviewModal, #eventSheet, #reviewDetailModal, #companyNotesModal, #userSheet) .overview-detail-item.ov-span-2 {
         grid-column: 1 / -1;
     }
 
-    :is(#projectOverviewModal, #todoDetailModal, #overviewModal, #eventSheet, #reviewDetailModal, #companyNotesModal) .ppay-section .ppay-mode.segmented {
+    :is(#projectOverviewModal, #todoDetailModal, #overviewModal, #eventSheet, #reviewDetailModal, #companyNotesModal, #userSheet) .ppay-section .ppay-mode.segmented {
         position: static;
         align-self: flex-start;
     }
@@ -15439,7 +15439,7 @@ input[type="checkbox"]:disabled {
 /* ---- Type ---- */
 
 #workloadView .workload-title,
-:is(#projectOverviewModal, #todoDetailModal, #overviewModal, #eventSheet, #reviewDetailModal, #companyNotesModal) .overview-title-info h2,
+:is(#projectOverviewModal, #todoDetailModal, #overviewModal, #eventSheet, #reviewDetailModal, #companyNotesModal, #userSheet) .overview-title-info h2,
 .meeting-title {
     font-size: 30px;
     font-weight: 700;
@@ -15490,7 +15490,7 @@ input[type="checkbox"]:disabled {
 }
 
 /* Labels: quieter than what they name, the same over a value and a column. */
-:is(#projectOverviewModal, #todoDetailModal, #overviewModal, #eventSheet, #reviewDetailModal, #companyNotesModal) .detail-label,
+:is(#projectOverviewModal, #todoDetailModal, #overviewModal, #eventSheet, #reviewDetailModal, #companyNotesModal, #userSheet) .detail-label,
 .fin-kpi-label,
 .ins-kpi-l,
 .ins-hl-top,
@@ -15510,7 +15510,7 @@ input[type="checkbox"]:disabled {
     text-transform: none;
 }
 
-:is(#projectOverviewModal, #todoDetailModal, #overviewModal, #eventSheet, #reviewDetailModal, #companyNotesModal) .overview-details .detail-value {
+:is(#projectOverviewModal, #todoDetailModal, #overviewModal, #eventSheet, #reviewDetailModal, #companyNotesModal, #userSheet) .overview-details .detail-value {
     font-weight: 600;
 }
 
@@ -15601,7 +15601,7 @@ input[type="checkbox"]:disabled {
 }
 
 /* A sheet's Cancel and Save: the toolbar's height, not a size of their own. */
-:is(#projectOverviewModal, #todoDetailModal, #overviewModal, #eventSheet, #reviewDetailModal, #companyNotesModal) .modal-footer .btn {
+:is(#projectOverviewModal, #todoDetailModal, #overviewModal, #eventSheet, #reviewDetailModal, #companyNotesModal, #userSheet) .modal-footer .btn {
     min-height: var(--control-h);
     height: var(--control-h);
 }
@@ -15692,7 +15692,7 @@ input[type="checkbox"]:disabled {
 
 /* A sheet's sections: a little closer, so a section with nothing in it
    yet takes less of the sheet. */
-:is(#projectOverviewModal, #todoDetailModal, #overviewModal, #companyNotesModal) .ov-section {
+:is(#projectOverviewModal, #todoDetailModal, #overviewModal, #companyNotesModal, #userSheet) .ov-section {
     padding-top: 18px;
     margin-top: 18px;
 }
@@ -16151,4 +16151,349 @@ details.bk-import-fields[open] .bk-import-fields-act { visibility: hidden; }
 #projectOverviewModal .ppay-state.is-paid {
     border-color: color-mix(in srgb, var(--c-success) 55%, var(--c-line-strong));
     color: var(--c-success-ink);
+}
+
+/* ==========================================================================
+   Two organisations in one CRM (includes/Rights.php, assets/js/scope.js):
+   the company (dc, Disinfo Consulting) and the association (da, Disinfo
+   Awareness). The wordmark in the sidebar says whose data is on the page and
+   switches between them; where both are shown, each project carries its mark.
+   ========================================================================== */
+
+:root {
+    --entity-dc: var(--c-primary);
+    --entity-da: var(--c-accent);
+}
+
+/* The small "DC" / "DA" mark. */
+.entity-chip {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex: none;
+    min-width: 24px;
+    height: 17px;
+    padding: 0 5px;
+    border-radius: 5px;
+    background: var(--entity-dc);
+    color: #fff;
+    font-size: 10px;
+    font-weight: 700;
+    line-height: 1;
+    letter-spacing: 0.03em;
+    white-space: nowrap;
+}
+
+.entity-chip--da { background: var(--entity-da); }
+
+.project-card-title .entity-chip,
+.project-row-main .entity-chip,
+.home-row-title .entity-chip,
+.ptl-name .entity-chip,
+.todo-group-title-wrap .entity-chip {
+    margin-left: 7px;
+    vertical-align: 2px;
+}
+
+/* Before a to-do's project on Home. */
+.home-row-context .entity-chip,
+.home-row-meta .entity-chip { margin-right: 6px; vertical-align: 1px; }
+
+.is-readonly .ov-head-assignee { pointer-events: none; }
+
+/* ---- The switch: the wordmark itself ---- */
+
+.scope-switch { cursor: default; }
+
+button.scope-switch {
+    margin: -6px -8px;
+    padding: 6px 8px;
+    border: 0;
+    border-radius: var(--r-md); corner-shape: var(--squircle-shape);
+    background: transparent;
+    font-family: inherit;
+    cursor: pointer;
+    transition: background-color var(--dur-1) var(--ease);
+}
+
+button.scope-switch:hover,
+button.scope-switch[aria-expanded="true"] {
+    background: var(--c-tint-3);
+}
+
+.scope-word--dc { color: var(--entity-dc); }
+.scope-word--da { color: var(--entity-da); }
+
+.scope-both {
+    display: inline-flex;
+    flex: none;
+    gap: 3px;
+}
+
+button.scope-switch { max-width: 100%; overflow: hidden; }
+
+.scope-chevron {
+    flex: none;
+    margin-left: -2px;
+    color: var(--c-ink-4);
+}
+
+/* The same, short, for the icon rail. */
+.scope-rail {
+    display: none;
+    flex-direction: column;
+    align-items: center;
+    gap: 3px;
+    padding: 5px;
+    border: 0;
+    border-radius: var(--r-sm); corner-shape: var(--squircle-shape);
+    background: transparent;
+}
+
+button.scope-rail { cursor: pointer; }
+button.scope-rail:hover { background: var(--c-tint-3); }
+
+.scope-menu {
+    position: fixed;
+    z-index: 1300;
+    width: 232px;
+    padding: 6px;
+    border: 1px solid var(--c-line);
+    border-radius: var(--r-lg); corner-shape: var(--squircle-shape);
+    background: var(--c-raised);
+    box-shadow: var(--e-3);
+}
+
+.scope-menu[hidden] { display: none; }
+
+.scope-option {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    width: 100%;
+    height: 38px;
+    padding: 0 10px;
+    border: 0;
+    border-radius: var(--r-sm); corner-shape: var(--squircle-shape);
+    background: transparent;
+    color: var(--c-ink-2);
+    font: 500 var(--t-base)/1 var(--font);
+    text-align: left;
+    cursor: pointer;
+}
+
+.scope-option:hover,
+.scope-option:focus-visible { background: var(--c-tint-3); outline: none; }
+
+.scope-option.is-active {
+    background: var(--c-tint-2);
+    color: var(--c-ink);
+    font-weight: 600;
+}
+
+.scope-option > .entity-chip { min-width: 52px; }
+.scope-option-chips { display: inline-flex; gap: 2px; }
+.scope-option-chips .entity-chip { min-width: 25px; }
+
+/* While the page loads again for the other view. */
+.scope-changing .main-content,
+.scope-changing .sidebar-nav {
+    opacity: 0.45;
+    pointer-events: none;
+    transition: opacity var(--dur-2) var(--ease);
+}
+
+/* Tablet rail and folded sidebar: the chips instead of the wordmark. */
+@media (min-width: 769px) and (max-width: 1099px) {
+    .sidebar-brand {
+        display: flex;
+        justify-content: center;
+        padding: 0 0 12px;
+    }
+
+    .scope-rail { display: inline-flex; }
+}
+
+@media (min-width: 1100px) {
+    .sidebar-collapsed .sidebar-brand { flex-direction: column; gap: 8px; }
+    .sidebar-collapsed .scope-rail { display: inline-flex; }
+}
+
+/* Phones: on the "More" tab, always in sight. */
+.tab-scope { display: none; }
+
+@media (max-width: 768px) {
+    .tabbar .tab-item .tab-scope {
+        position: absolute;
+        top: 2px;
+        left: calc(50% + 8px);
+        display: inline-flex;
+        gap: 2px;
+        max-width: none;
+        overflow: visible;
+    }
+
+    .tabbar .tab-item .tab-scope .entity-chip {
+        min-width: 0;
+        height: 14px;
+        padding: 0 4px;
+        font-size: 9px;
+        overflow: visible;
+    }
+}
+
+/* ---- Whose project: in the project's sheet ---- */
+
+.overview-entity {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    margin: 6px 0 0;
+    font-size: var(--t-sm);
+    color: var(--c-ink-3);
+}
+
+.overview-entity[hidden],
+.entity-pick[hidden],
+.money-pick[hidden] { display: none; }
+
+.entity-pick {
+    align-self: flex-start;
+    margin-top: 10px;
+    max-width: 100%;
+}
+
+.entity-pick .segmented-btn { gap: 7px; }
+.entity-pick .segmented-btn:not(.active) .entity-chip { opacity: 0.55; }
+
+.entity-pick.is-invalid {
+    box-shadow: 0 0 0 2px var(--c-danger-soft), 0 0 0 1px var(--c-danger);
+}
+
+/* One entity to write to: shown, not a choice. */
+.entity-pick.is-fixed .segmented-btn:not(.active) { display: none; }
+.entity-pick.is-fixed .segmented-btn { cursor: default; box-shadow: none; background: transparent; padding-left: 4px; }
+
+/* Bookkeeping and Financials with both in view: whose books. */
+.money-pick { margin-left: 12px; }
+.view-head-text:has(.money-pick:not([hidden])) { display: flex; align-items: center; flex-wrap: wrap; row-gap: 8px; }
+.money-pick .segmented-btn { height: 30px; }
+
+/* ---- Read only: a project this person may see but not change ---- */
+
+.is-readonly :is(#editProjectBtn, #deleteProjectOverviewBtn, #editTodoDetailBtn, #deleteTodoDetailBtn,
+    .ov-add-btn, .pdoc-add, .tag-remove, .pcontact-remove, .note-delete-btn, .pdoc-act--danger, .tlink-remove) {
+    display: none !important;
+}
+
+.is-readonly .pdoc-label-select { pointer-events: none; }
+
+.is-readonly :is(.detail-value, .overview-company, h2)[data-ov="view"] { cursor: default !important; }
+.is-readonly :is(.detail-value, .overview-company, h2)[data-ov="view"]:hover { background: transparent !important; }
+
+.readonly-note {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    color: var(--c-ink-4);
+    font-size: var(--t-xs);
+    font-weight: 600;
+}
+
+
+/* ==========================================================================
+   A person's rights (Users, assets/js/users.js): their sheet, one line per
+   right with its levels to pick from. The list only says who they are and
+   what they can see; everything is changed in the sheet.
+   ========================================================================== */
+
+.user-row { cursor: pointer; }
+
+.user-row-rights {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    flex-wrap: wrap;
+}
+
+.user-row-rights .entity-chip.is-read {
+    background: transparent;
+    box-shadow: inset 0 0 0 1.5px currentColor;
+    color: var(--entity-dc);
+}
+
+.user-row-rights .entity-chip--da.is-read { color: var(--entity-da); }
+
+.right-mark {
+    display: inline-flex;
+    align-items: center;
+    height: 17px;
+    padding: 0 6px;
+    border-radius: 5px;
+    background: var(--c-tint-2);
+    color: var(--c-ink-2);
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 0.02em;
+    white-space: nowrap;
+}
+
+#userSheet .modal-content { max-width: 620px; }
+
+.user-rights {
+    display: flex;
+    flex-direction: column;
+}
+
+.user-right {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    min-height: 48px;
+    padding: 7px 0;
+}
+
+.user-right + .user-right { border-top: 1px solid var(--c-line-2); }
+
+.user-right-name {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+    color: var(--c-ink);
+    font-size: var(--t-base);
+    font-weight: 500;
+}
+
+.user-right .segmented { flex: none; }
+.user-right .segmented-btn { height: 30px; min-width: 58px; justify-content: center; }
+.user-right .segmented-btn:disabled { cursor: default; }
+.user-right .segmented.is-fixed { opacity: 0.6; }
+
+.user-sheet-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+
+@media (max-width: 560px) {
+    .user-right { flex-direction: column; align-items: flex-start; gap: 8px; }
+    .user-right .segmented { align-self: stretch; }
+    .user-right .segmented-btn { flex: 1; }
+}
+
+.btn-danger-text { color: var(--c-danger-ink); }
+
+/* Financials, read only (the finance right at "read"): everything is shown,
+   nothing can be added, removed or edited. The server refuses it either way. */
+.fin-readonly #financialsView :is([data-fin-add], [data-fin-debt-add], [data-fin-inv-import], [data-fin-delete],
+    [data-fin-debt-delete], [data-fin-balance-delete], [data-fin-archive-delete], [data-fin-accept], [data-fin-dismiss]) {
+    display: none !important;
+}
+
+.fin-readonly #financialsView :is([data-fin-edit], [data-fin-debt-edit], [data-fin-balance], [data-fin-buffer],
+    [data-fin-vat-link], [data-fin-vat-unlink], [data-fin-vat-settle], [data-fin-vat-from], [data-fin-inv-link],
+    [data-fin-inv-remind], [data-fin-suggest-edit]) {
+    pointer-events: none;
 }

@@ -277,7 +277,8 @@
     /** What the page is drawn from: projects, Financials, Bookkeeping, the companies. */
     function fetchAll(freshCompanies) {
         return Promise.all([
-            getJson('api/projects.php?' + new URLSearchParams({ search: '', sort: 'name', order: 'ASC' })).then(r => r.data || []),
+            // One organisation's money at a time: its projects only (scope=money).
+            getJson('api/projects.php?' + new URLSearchParams({ search: '', sort: 'name', order: 'ASC', scope: 'money' })).then(r => r.data || []),
             getJson(`${API}?action=overview`).then(r => r.data),
             (window.Bookkeeping && window.Bookkeeping.transactions
                 ? window.Bookkeeping.transactions()

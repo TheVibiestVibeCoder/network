@@ -126,7 +126,7 @@
                          title="${esc(`${p.name}\n${company}${when}`)}">
                         <span class="ptl-fill"></span>
                         <span class="ptl-text">
-                            <span class="ptl-name">${esc(p.name)}</span>
+                            <span class="ptl-name">${esc(p.name)}${window.CRMScope ? window.CRMScope.chip(p.entity) : ''}</span>
                             <span class="ptl-meta"><span>${esc(stageLabel(r.stage))}</span>${product ? `<span>${esc(product)}</span>` : ''}</span>
                         </span>
                     </div>
