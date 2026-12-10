@@ -278,6 +278,21 @@ test('on a pending to-do, links are added and removed directly', function () {
 });
 
 // =============================================================================
+// 1c. To-dos by person
+// =============================================================================
+
+test('todos.list by assignee: a team member, or "unassigned"', function () {
+    $mine = mcp('todos.list', ['assigned_to' => 2])['todos'];
+    ok(count($mine) >= 1, 'Livio has to-dos');
+    eq(array_unique(array_column($mine, 'assigned_to_name')), ['Livio Zalozieckyj'], 'only his');
+
+    $nobody = mcp('todos.list', ['assigned_to' => 'unassigned'])['todos'];
+    ok(count($nobody) >= 1, 'some are nobody\'s');
+    eq(array_unique(array_map(fn($t) => $t['assigned_to'], $nobody)), [null], 'only unassigned');
+    ok(str_contains(refused('todos.list', ['assigned_to' => 'jemand']), 'unassigned'), 'other text refused');
+});
+
+// =============================================================================
 
 $failed = 0;
 foreach ($results as [$name, $passed, $message]) {

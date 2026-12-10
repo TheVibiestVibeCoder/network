@@ -614,12 +614,18 @@ final class McpService
             $params['pid'] = $projectId;
         }
 
+        // Whose to-dos, as api/todos.php filters them: a team member's id, or
+        // "unassigned" for nobody's. (0 is the owner login, which the CRM
+        // stores as 0; it is not offered as a team member.)
         if (array_key_exists('assigned_to', $p) && $p['assigned_to'] !== null && $p['assigned_to'] !== '') {
-            if (!is_numeric($p['assigned_to']) || (int) $p['assigned_to'] < 0) {
-                throw new McpError('assigned_to must be a team member id from meta (0 is the owner).', 422);
+            if (is_string($p['assigned_to']) && strtolower(trim($p['assigned_to'])) === 'unassigned') {
+                $where[] = 't.assigned_to IS NULL';
+            } elseif (is_numeric($p['assigned_to']) && (int) $p['assigned_to'] >= 0) {
+                $where[] = 't.assigned_to = :assignee';
+                $params['assignee'] = (int) $p['assigned_to'];
+            } else {
+                throw new McpError('assigned_to must be a team member id from meta, or "unassigned".', 422);
             }
-            $where[] = 't.assigned_to = :assignee';
-            $params['assignee'] = (int) $p['assigned_to'];
         }
 
         $dueBefore = $this->date($p, 'due_before');
