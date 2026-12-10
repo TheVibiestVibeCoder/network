@@ -512,9 +512,7 @@
             <span class="ins-pt-v">${esc(money(r.revenue))}${r.revenue > 0 && r.share !== null ? `<small>${pct(r.share)}</small>` : ''}</span>
             ${facts(r) ? `<span class="ins-pt-s">${esc(facts(r))}</span>` : ''}
         </li>`).join('');
-        const none = m.cur.parts.find(x => x.name === IC.NO_PRODUCT);
-        const note = none && none.share >= 0.2 ? `<b>${pct(none.share)}</b> of the revenue without a product.` : '';
-        return card('ins-span-12', head('By product'), `${bars}<ul class="ins-ptiles">${tiles}</ul>`, note);
+        return card('ins-span-12', head('By product'), `${bars}<ul class="ins-ptiles">${tiles}</ul>`);
     }
 
     /**
