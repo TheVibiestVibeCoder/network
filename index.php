@@ -772,6 +772,12 @@ function assetUrl(string $path): string
                     ?>
                     <<?= $scopeCanSwitch ? 'button type="button" aria-haspopup="menu" aria-expanded="false"' : 'span' ?> class="brand-name scope-switch<?= $scopeBoth ? ' is-both' : '' ?>" id="scopeSwitch"
                           data-scope="<?= htmlspecialchars($scope['view']) ?>" title="<?= htmlspecialchars($scopeLabel) ?>">
+                        <?php if ($scope['active'] !== []): ?>
+                        <!-- In the logo's place: whose data is on the page. One
+                             organisation fills the square; both share it, one above the other. -->
+                        <span class="scope-mark<?= $scopeBoth ? ' is-both' : '' ?>" aria-hidden="true"><?php foreach ($scope['active'] as $scopeEntity): ?><span class="scope-mark-part entity-chip--<?= htmlspecialchars($scopeEntity) ?>"><?= htmlspecialchars(Rights::ENTITIES[$scopeEntity]['short']) ?></span><?php endforeach; ?></span>
+                        <span class="sr-only"><?= htmlspecialchars($scopeLabel) ?>:</span>
+                        <?php else: ?>
                         <!-- The touch icon's tossed tiles, in small -->
                         <svg class="brand-mark" viewBox="0 0 28 28" aria-hidden="true">
                             <rect class="brand-tile brand-tile--navy" x="3.5" y="16.5" width="8.5" height="8.5" rx="2.4"/>
@@ -779,26 +785,18 @@ function assetUrl(string $path): string
                             <rect class="brand-tile brand-tile--blue" x="3" y="3" width="13.5" height="13.5" rx="3.6"/>
                             <rect class="brand-tile brand-tile--green" x="16" y="3.5" width="9" height="9" rx="2.4"/>
                         </svg>
-                        <?php if ($scopeBoth): ?>
-                        <!-- Both: the name they share, and the two marks the lists use -->
-                        <span class="brand-word">Disinfo</span>
-                        <span class="scope-both"><?php foreach ($scope['active'] as $scopeEntity): ?><span class="entity-chip entity-chip--<?= htmlspecialchars($scopeEntity) ?>"><?= htmlspecialchars(Rights::ENTITIES[$scopeEntity]['short']) ?></span><?php endforeach; ?></span>
-                        <?php elseif ($scopeOne !== null): ?>
-                        <span class="brand-word">Disinfo</span>
-                        <span class="brand-accent scope-word scope-word--<?= htmlspecialchars($scopeOne) ?>"><?= htmlspecialchars(Rights::ENTITIES[$scopeOne]['word']) ?></span>
-                        <?php else: ?>
+                        <?php endif; ?>
                         <span class="brand-word"><?= htmlspecialchars($brandWord) ?></span>
                         <?php if ($brandAccent !== ''): ?><span class="brand-accent"><?= htmlspecialchars($brandAccent) ?></span><?php endif; ?>
-                        <?php endif; ?>
                         <?php if ($brandTag !== ''): ?><span class="brand-tag"><?= htmlspecialchars($brandTag) ?></span><?php endif; ?>
                         <?php if ($scopeCanSwitch): ?>
                         <svg class="scope-chevron" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m7 10 5 5 5-5"/></svg>
                         <?php endif; ?>
                     </<?= $scopeCanSwitch ? 'button' : 'span' ?>>
                     <?php if ($scopeShort !== ''): ?>
-                    <!-- The same, short, where the wordmark has no room: the icon rail. -->
+                    <!-- The mark alone, where the wordmark has no room: the icon rail. -->
                     <<?= $scopeCanSwitch ? 'button type="button" aria-haspopup="menu"' : 'span' ?> class="scope-rail" id="scopeRail" title="<?= htmlspecialchars($scopeLabel) ?>">
-                        <?php foreach ($scope['active'] as $scopeEntity): ?><span class="entity-chip entity-chip--<?= htmlspecialchars($scopeEntity) ?>"><?= htmlspecialchars(Rights::ENTITIES[$scopeEntity]['short']) ?></span><?php endforeach; ?>
+                        <span class="scope-mark<?= $scopeBoth ? ' is-both' : '' ?>" aria-hidden="true"><?php foreach ($scope['active'] as $scopeEntity): ?><span class="scope-mark-part entity-chip--<?= htmlspecialchars($scopeEntity) ?>"><?= htmlspecialchars(Rights::ENTITIES[$scopeEntity]['short']) ?></span><?php endforeach; ?></span>
                     </<?= $scopeCanSwitch ? 'button' : 'span' ?>>
                     <?php endif; ?>
                     <?php if ($scopeCanSwitch): ?>

@@ -16616,3 +16616,39 @@ button.scope-rail:hover { background: var(--c-tint-3); }
     width: 13px;
     height: 13px;
 }
+
+
+/* ---- Whose data, in the logo's place (index.php, scope.js) ----
+   A square of the logo's size: one organisation's mark fills it; with both
+   in view the two share it, one above the other. */
+.scope-mark {
+    display: inline-flex;
+    flex-direction: column;
+    flex-shrink: 0;
+    gap: 2px;
+    width: 30px;
+    height: 26px;
+}
+
+.scope-mark-part {
+    display: flex;
+    flex: 1 1 0;
+    align-items: center;
+    justify-content: center;
+    min-height: 0;
+    border-radius: 6px;
+    background: var(--entity-dc);
+    color: #fff;
+    font: 700 11px/1 var(--font);
+    letter-spacing: 0.03em;
+}
+
+.scope-mark-part.entity-chip--da { background: var(--entity-da); }
+
+.scope-mark.is-both .scope-mark-part {
+    border-radius: 4px;
+    font-size: 8.5px;
+    letter-spacing: 0.04em;
+}
+
+.scope-rail .scope-mark { width: 34px; height: 30px; }
