@@ -284,8 +284,8 @@
                 return nouns.length ? 'Change to ' + nouns.length + ' fields' : 'Change';
             }
             case 'delete': return item.entity_type === 'project' ? 'Archive' : 'Delete';
-            case 'link': return 'Add to project';
-            case 'unlink': return 'Remove from project';
+            case 'link': return item.entity_type === 'todo' ? 'Add link' : 'Add to project';
+            case 'unlink': return item.entity_type === 'todo' ? 'Remove link' : 'Remove from project';
             case 'tag': return 'Add tag';
             case 'untag': return 'Remove tag';
             case 'assign': return 'Change to assignee';
@@ -365,6 +365,10 @@
                     : 'Claude suggests deleting this ' + (TYPE_LABEL[item.entity_type] || 'record');
             case 'link':
             case 'unlink': {
+                if (item.entity_type === 'todo') {
+                    const link = (item.related || {}).link || {};
+                    return (item.kind === 'link' ? '+ ' : '− ') + (link.title || link.url || 'a link');
+                }
                 const contact = (item.related || {}).contact;
                 return (item.kind === 'link' ? '+ ' : '− ') + (contact ? contact.name : 'a contact that no longer exists');
             }
@@ -712,7 +716,7 @@
                         ['Due', isEmpty(s.due_date) ? '' : formatDay(s.due_date)],
                         ['Priority', isEmpty(s.priority) ? '' : displayValue('priority', s.priority)],
                         ['Description', s.description, true]
-                    ], 3));
+                    ], 3) + todoLinks(r.links || p.links));
                 }
                 if (item.entity_type === 'contact_note' || item.entity_type === 'project_note') {
                     return section('Note', `<div class="review-sheet-text">${escapeHtml(s.content || '')}</div>`);
@@ -752,6 +756,13 @@
 
             case 'link':
             case 'unlink': {
+                if (item.entity_type === 'todo') {
+                    const link = (item.related || {}).link || {};
+                    return section(item.kind === 'link' ? 'Add link' : 'Remove link', facts([
+                        ['To-do', r.title || item.entity_label],
+                        ['Link', link.title]
+                    ]) + `<p class="review-sheet-hint">${webLink(link.url)}</p>`);
+                }
                 const contact = (item.related || {}).contact;
                 return section(item.kind === 'link' ? 'Add to project' : 'Remove from project', facts([
                     ['Contact', contact ? joinParts([contact.name, contact.company]) : 'A contact that no longer exists'],
@@ -776,6 +787,20 @@
             default:
                 return '';
         }
+    }
+
+    /** An http(s) address as a link that opens in a new tab; anything else as text. */
+    function webLink(url, label) {
+        const text = escapeHtml(label || url || '');
+        return /^https?:\/\//i.test(String(url || ''))
+            ? `<a class="review-link" href="${escapeHtml(url)}" target="_blank" rel="noopener noreferrer">${text}</a>`
+            : text;
+    }
+
+    /** The links on a proposed to-do, one per line. */
+    function todoLinks(links) {
+        if (!Array.isArray(links) || !links.length) return '';
+        return `<p class="review-sheet-hint">${links.map(l => webLink(l.url, l.title || l.url)).join('<br>')}</p>`;
     }
 
     function fieldInput(field, value) {

@@ -86,6 +86,9 @@ final class McpService
 
     private const TODO_FIELDS = ['title', 'description', 'due_date', 'priority', 'is_completed'];
 
+    /** Links Claude may put on a new to-do at once. */
+    private const MAX_TODO_LINKS = 10;
+
     /**
      * The whole surface: action => [method, writes]. Anything not listed here
      * does not exist.
@@ -125,6 +128,8 @@ final class McpService
         'tags.remove' => ['tagsRemove', true],
         'todos.create' => ['todosCreate', true],
         'todos.update' => ['todosUpdate', true],
+        'todos.add_link' => ['todosAddLink', true],
+        'todos.remove_link' => ['todosRemoveLink', true],
         'records.assign' => ['recordsAssign', true],
         'records.delete' => ['recordsDelete', true],
         'bookkeeping.upload_pdf' => ['bookkeepingUploadPdf', true],
@@ -306,13 +311,17 @@ final class McpService
             LIMIT 50
         ");
         $todos->execute(['id' => $id]);
+        // The ids are the to-dos themselves (a project to-do's copy answers
+        // with the project's), so their links are found by them.
+        $todoRows = $todos->fetchAll();
+        TodoLink::attach($this->db, $todoRows);
 
         return [
             'contact' => $contact,
             'tags' => $tags->fetchAll(),
             'notes' => $notes->fetchAll(),
             'projects' => $projects->fetchAll(),
-            'todos' => $todos->fetchAll(),
+            'todos' => $todoRows,
             'open_proposals' => $this->proposalsFor('contact', $id),
         ];
     }
@@ -1383,13 +1392,15 @@ final class McpService
             $assignee = $this->teamMemberByName($requestedBy);
         }
 
+        $links = $this->todoLinksInput($p);
+
         $comment = $this->comment($p);
         if ($requestedBy !== null) {
             $for = 'Für ' . $requestedBy;
             $comment = $comment === null ? $for : $for . ': ' . $comment;
         }
 
-        $result = Database::transactional(function (PDO $db) use ($title, $description, $dueDate, $priority, $contactId, $projectId, $comment, $assignee, $requestedBy) {
+        $result = Database::transactional(function (PDO $db) use ($title, $description, $dueDate, $priority, $contactId, $projectId, $comment, $assignee, $requestedBy, $links) {
             $actor = Auth::actor();
             $insert = $db->prepare("
                 INSERT INTO todos (title, description, due_date, priority, is_completed, contact_id, project_id, parent_todo_id,
@@ -1418,6 +1429,12 @@ final class McpService
             // Shows as new for the assignee once the to-do is accepted.
             AssignmentFeed::record($db, 'todo', $todoId, $assignee['id'], null, MCP_ACTOR_NAME);
 
+            // The links live and die with the pending to-do (rejecting it
+            // removes them, ReviewQueue::deletePendingRecord).
+            foreach ($links as $link) {
+                TodoLink::add($db, $todoId, $link['url'], $link['title'], $actor, false);
+            }
+
             // A project to-do is mirrored to each of the project's contacts,
             // exactly as todos.php does it.
             if ($projectId !== null) {
@@ -1433,6 +1450,7 @@ final class McpService
                 'title' => $title, 'description' => $description, 'due_date' => $dueDate, 'priority' => $priority,
                 'contact_id' => $contactId, 'project_id' => $projectId,
                 'assigned_to' => $assignee['id'], 'assigned_to_name' => $assignee['name'], 'requested_by' => $requestedBy,
+                'links' => $links ?: null,
             ], fn($v) => $v !== null), null, $comment);
 
             return ['id' => $todoId, 'review_id' => $reviewId];
@@ -1440,7 +1458,72 @@ final class McpService
 
         return $this->proposed('todo_id', $result['id'], $result['review_id'], 'The to-do was created as a proposal'
             . ($assignee['name'] !== null ? ', assigned to ' . $assignee['name'] : ', assigned to nobody') . '.')
-            + ['assigned_to' => $assignee['id'], 'assigned_to_name' => $assignee['name']];
+            + ['assigned_to' => $assignee['id'], 'assigned_to_name' => $assignee['name'], 'links' => count($links)];
+    }
+
+    /** Propose a link on a to-do; on Claude's own pending to-do it is added straight away. */
+    private function todosAddLink(array $p): array
+    {
+        $todo = $this->fetchTodoRoot($this->id($p, 'todo_id'));
+        $todoId = (int) $todo['id'];
+        $link = $this->todoLink($p['url'] ?? null, $p['title'] ?? null, 'url');
+
+        $existing = $this->db->prepare("SELECT id FROM todo_links WHERE todo_id = :t AND url = :u");
+        $existing->execute(['t' => $todoId, 'u' => $link['url']]);
+        if ($existing->fetchColumn() !== false) {
+            return ['status' => 'no_change', 'message' => 'That link is already on the to-do.'];
+        }
+        foreach (ReviewQueue::listItems('pending', 200, 'todo', $todoId) as $item) {
+            if ($item['kind'] === 'link' && ($item['payload']['url'] ?? null) === $link['url']) {
+                return ['status' => 'no_change', 'review_id' => $item['id'], 'message' => 'That link is already proposed for the to-do.'];
+            }
+        }
+
+        if ($todo['review_status'] === ReviewQueue::PENDING) {
+            $stored = TodoLink::add($this->db, $todoId, $link['url'], $link['title'], Auth::actor(), false);
+
+            return ['status' => 'linked_pending_record', 'todo_id' => $todoId, 'link' => $stored,
+                    'message' => 'Added directly, because the to-do is itself still a proposal.'];
+        }
+
+        $label = $todo['title'] . ' + ' . ($link['title'] ?? TodoLink::fallbackTitle($link['url']));
+        $reviewId = ReviewQueue::add('link', 'todo', $todoId, $label, $link, null, $this->comment($p));
+
+        return $this->proposed('todo_id', $todoId, $reviewId, 'The link was proposed.');
+    }
+
+    /** Propose taking a link off a to-do; on Claude's own pending to-do it goes straight away. */
+    private function todosRemoveLink(array $p): array
+    {
+        $linkId = $this->id($p, 'link_id');
+        $stmt = $this->db->prepare("SELECT * FROM todo_links WHERE id = :id");
+        $stmt->execute(['id' => $linkId]);
+        $link = $stmt->fetch();
+        if (!$link) {
+            throw new McpError('Link ' . $linkId . ' not found. The links and their ids are listed with the to-dos.', 404);
+        }
+        $todo = $this->fetchTodoRoot((int) $link['todo_id']);
+        $todoId = (int) $todo['id'];
+
+        if ($todo['review_status'] === ReviewQueue::PENDING) {
+            TodoLink::delete($this->db, $linkId);
+
+            return ['status' => 'unlinked_pending_record', 'todo_id' => $todoId,
+                    'message' => 'Removed directly, because the to-do is itself still a proposal.'];
+        }
+
+        foreach (ReviewQueue::listItems('pending', 200, 'todo', $todoId) as $item) {
+            if ($item['kind'] === 'unlink' && (int) ($item['payload']['link_id'] ?? 0) === $linkId) {
+                return ['status' => 'no_change', 'review_id' => $item['id'], 'message' => 'Removing that link is already proposed.'];
+            }
+        }
+
+        $shown = TodoLink::present($link);
+        $label = $todo['title'] . ' − ' . $shown['title'];
+        $reviewId = ReviewQueue::add('unlink', 'todo', $todoId, $label,
+            ['link_id' => $linkId, 'url' => $link['url'], 'title' => $shown['title']], null, $this->comment($p));
+
+        return $this->proposed('todo_id', $todoId, $reviewId, 'Removing the link was proposed.');
     }
 
     private function todosUpdate(array $p): array
@@ -2285,6 +2368,56 @@ final class McpService
         }
 
         return $input;
+    }
+
+    /**
+     * A to-do's links as Claude sends them: [{url, title?}], checked as
+     * api/todos.php checks one. A Google document without a name gets its
+     * own name looked up here, before anything is written.
+     *
+     * @return list<array{url: string, title: ?string}>
+     */
+    private function todoLinksInput(array $p): array
+    {
+        $raw = $p['links'] ?? null;
+        if ($raw === null || $raw === []) {
+            return [];
+        }
+        if (!is_array($raw) || array_values($raw) !== $raw) {
+            throw new McpError('links must be a list of {url, title?}.', 422);
+        }
+        if (count($raw) > self::MAX_TODO_LINKS) {
+            throw new McpError('At most ' . self::MAX_TODO_LINKS . ' links per to-do at once.', 422);
+        }
+
+        $links = [];
+        foreach ($raw as $i => $entry) {
+            if (!is_array($entry)) {
+                throw new McpError('Link ' . ($i + 1) . ' must be {url, title?}.', 422);
+            }
+            $link = $this->todoLink($entry['url'] ?? null, $entry['title'] ?? null, 'Link ' . ($i + 1));
+            $links[$link['url']] = $link;
+        }
+
+        return array_values($links);
+    }
+
+    /** One link: its address made usable, and a name (given, or the document's own). */
+    private function todoLink($url, $title, string $what): array
+    {
+        $url = is_string($url) ? TodoLink::normalizeUrl($url) : null;
+        if ($url === null) {
+            throw new McpError($what . ' is not a valid web address (https://...).', 422);
+        }
+        if ($title !== null && !is_scalar($title)) {
+            throw new McpError('A link title must be text.', 422);
+        }
+        $title = Auth::sanitizeString($title === null ? null : (string) $title, TodoLink::MAX_TITLE_LENGTH);
+        if ($title === null || $title === '') {
+            $title = TodoLink::fetchTitle($url);
+        }
+
+        return ['url' => $url, 'title' => $title];
     }
 
     private function changes(array $p): array

@@ -196,14 +196,16 @@ class TodoLink
 
     /**
      * Add a link to a to-do. Without a name, the document's own name is
-     * looked up (Google documents only).
+     * looked up (Google documents only) - unless $lookUp is false, for a
+     * caller that has already tried (and must not wait on Google inside a
+     * transaction).
      *
      * @return array the stored link, as present() hands it out
      */
-    public static function add(PDO $db, int $rootTodoId, string $url, ?string $title, array $actor): array
+    public static function add(PDO $db, int $rootTodoId, string $url, ?string $title, array $actor, bool $lookUp = true): array
     {
         $title = $title !== null ? trim($title) : '';
-        if ($title === '') {
+        if ($title === '' && $lookUp) {
             $title = self::fetchTitle($url) ?? '';
         }
 

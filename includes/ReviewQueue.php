@@ -21,8 +21,8 @@
  *     with the proposed values and a snapshot of what was there before, until
  *     somebody accepts or rejects it.
  *
- * Accepting a change happens in one of two places. Structural changes (links,
- * tags) are applied here. Field edits,
+ * Accepting a change happens in one of two places. Structural changes (links
+ * between projects and contacts, links on to-dos, tags) are applied here. Field edits,
  * deletions and assignments are applied by the reviewer's browser through the
  * ordinary endpoints - so they get exactly the validation, geocoding, to-do
  * mirroring and activity logging a manual edit gets, attributed to the person
@@ -40,6 +40,8 @@ if (!defined('APP_ROOT')) {
 // Rejecting a proposed document - or a proposed project that has documents -
 // has to remove files as well as rows.
 require_once APP_ROOT . '/includes/ProjectDocument.php';
+// A link proposed for a to-do is written as one when accepted.
+require_once APP_ROOT . '/includes/TodoLink.php';
 
 /** A refusal the caller should see, with the HTTP status that fits it. */
 class ReviewException extends RuntimeException
@@ -679,6 +681,10 @@ final class ReviewQueue
         if ($type === 'todo' && self::isPendingRecord('todo', $id)) {
             $db->prepare("DELETE FROM todos WHERE parent_todo_id = :id")
                 ->execute(['id' => $id]);
+            // Its links too: the foreign key cascades, but not on a database
+            // whose todo_links came without it.
+            $db->prepare("DELETE FROM todo_links WHERE todo_id = :id")
+                ->execute(['id' => $id]);
         }
 
         // Only ever a pending row: a proposal can never delete something a
@@ -691,6 +697,11 @@ final class ReviewQueue
 
     private static function applyLink(PDO $db, array $item, bool $link): void
     {
+        if ($item['entity_type'] === 'todo') {
+            self::applyTodoLink($db, $item, $link);
+            return;
+        }
+
         $projectId = (int) $item['entity_id'];
         $contactId = (int) ($item['payload']['contact_id'] ?? 0);
 
@@ -704,6 +715,32 @@ final class ReviewQueue
         } else {
             $db->prepare("DELETE FROM project_contacts WHERE project_id = :p AND contact_id = :c")
                 ->execute(['p' => $projectId, 'c' => $contactId]);
+        }
+    }
+
+    /** A link on a to-do: {url, title} to add, {link_id} to take off. */
+    private static function applyTodoLink(PDO $db, array $item, bool $add): void
+    {
+        $todoId = TodoLink::rootTodoId($db, (int) $item['entity_id']);
+        if ($todoId === null) {
+            throw new ReviewException('That to-do no longer exists.', 410);
+        }
+
+        if (!$add) {
+            // Already gone is what was asked for.
+            TodoLink::delete($db, (int) ($item['payload']['link_id'] ?? 0));
+            return;
+        }
+
+        $url = TodoLink::normalizeUrl((string) ($item['payload']['url'] ?? ''));
+        if ($url === null) {
+            throw new ReviewException('That is not a valid web address.', 422);
+        }
+        $stmt = $db->prepare("SELECT 1 FROM todo_links WHERE todo_id = :t AND url = :u");
+        $stmt->execute(['t' => $todoId, 'u' => $url]);
+        if (!$stmt->fetchColumn()) {
+            $title = $item['payload']['title'] ?? null;
+            TodoLink::add($db, $todoId, $url, is_string($title) ? $title : null, Auth::actor(), false);
         }
     }
 
@@ -785,14 +822,18 @@ final class ReviewQueue
                         FROM projects WHERE id = :id";
                 break;
             case 'todo':
-                $sql = "SELECT t.id, t.title, t.description, t.due_date, t.priority, t.is_completed, t.review_status,
+                $stmt = $db->prepare("SELECT t.id, t.title, t.description, t.due_date, t.priority, t.is_completed, t.review_status,
                                t.contact_id, t.project_id, t.assigned_to, t.assigned_to_name,
                                c.name AS contact_name, p.name AS project_name
                         FROM todos t
                         LEFT JOIN contacts c ON c.id = t.contact_id
                         LEFT JOIN projects p ON p.id = t.project_id
-                        WHERE t.id = :id";
-                break;
+                        WHERE t.id = :id");
+                $stmt->execute(['id' => $id]);
+                $rows = $stmt->fetchAll();
+                // With its links, so a reviewer sees what a proposed to-do points to.
+                TodoLink::attach($db, $rows);
+                return $rows[0] ?? null;
             case 'contact_note':
                 $sql = "SELECT n.id, n.content, n.contact_id, n.review_status, n.created_at, c.name AS contact_name
                         FROM notes n LEFT JOIN contacts c ON c.id = n.contact_id WHERE n.id = :id";
@@ -825,6 +866,14 @@ final class ReviewQueue
     {
         if (!in_array($item['kind'], ['link', 'unlink'], true)) {
             return [];
+        }
+        if ($item['entity_type'] === 'todo') {
+            $url = (string) ($item['payload']['url'] ?? '');
+            return ['link' => [
+                'url' => $url,
+                'title' => ($item['payload']['title'] ?? '') !== '' ? $item['payload']['title'] : TodoLink::fallbackTitle($url),
+                'kind' => TodoLink::kind($url),
+            ]];
         }
 
         $stmt = Database::getInstance()->prepare("SELECT id, name, company FROM contacts WHERE id = :id");

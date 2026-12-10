@@ -212,6 +212,72 @@ test('todos.create without either stays unassigned; a disabled assignee is refus
 });
 
 // =============================================================================
+// 1b. Links on to-dos
+// =============================================================================
+
+test('todos.create with links: on the pending to-do, in the proposal; bad ones refused', function () {
+    $r = mcp('todos.create', ['title' => 'Konzept', 'project_id' => 1, 'requested_by' => 'Vivian', 'links' => [
+        ['url' => 'https://example.org/brief', 'title' => 'Briefing'],
+        ['url' => 'example.com/notes', 'title' => 'Notizen'],
+    ]]);
+    eq($r['links'], 2, 'answer');
+    $links = Database::getInstance()->query("SELECT url, title FROM todo_links WHERE todo_id = " . (int) $r['todo_id'] . " ORDER BY id")->fetchAll();
+    eq(array_column($links, 'url'), ['https://example.org/brief', 'https://example.com/notes'], 'stored, scheme added');
+    eq(count(review($r['review_id'])['payload']['links']), 2, 'payload');
+    eq(count(ReviewQueue::listItems('pending', 500, 'todo', $r['todo_id'])[0]['record']['links']), 2, 'the review screen sees them');
+
+    ok(str_contains(refused('todos.create', ['title' => 'X', 'contact_id' => 1, 'links' => [['url' => 'javascript:alert(1)']]]), 'not a valid web address'), 'bad url');
+    ok(str_contains(refused('todos.create', ['title' => 'X', 'contact_id' => 1, 'links' => array_fill(0, 11, ['url' => 'https://a.b'])]), 'At most'), 'too many');
+});
+
+test('rejecting a proposed to-do takes its links along', function () {
+    $r = mcp('todos.create', ['title' => 'Wegwerf', 'contact_id' => 1, 'links' => [['url' => 'https://example.org/x', 'title' => 'X']]]);
+    ReviewQueue::reject($r['review_id']);
+    eq((int) value("SELECT COUNT(*) FROM todos WHERE id = :id", ['id' => $r['todo_id']]), 0, 'to-do gone');
+    eq((int) value("SELECT COUNT(*) FROM todo_links WHERE todo_id = :id", ['id' => $r['todo_id']]), 0, 'links gone');
+});
+
+test('todos.add_link on an accepted to-do is a proposal; accepting adds it to the master to-do', function () {
+    $r = mcp('todos.add_link', ['todo_id' => 11, 'url' => 'https://example.org/report', 'title' => 'Bericht', 'reason' => 'Livio']);
+    eq($r['todo_id'], 10, 'mirrored copy resolves to the master');
+    $item = review($r['review_id']);
+    eq([$item['kind'], $item['entity_type'], $item['payload']['url']], ['link', 'todo', 'https://example.org/report'], 'proposal');
+    eq((int) value("SELECT COUNT(*) FROM todo_links WHERE todo_id = 10"), 0, 'nothing written yet');
+    eq(mcp('todos.add_link', ['todo_id' => 10, 'url' => 'https://example.org/report'])['status'], 'no_change', 'already proposed');
+
+    $listed = ReviewQueue::listItems('pending', 500, 'todo', 10)[0];
+    eq($listed['related']['link']['title'], 'Bericht', 'review shows the link');
+    eq(ReviewQueue::pendingChangesFor('todo', [10]), [10 => ['link']], 'to-do marked as having a change waiting');
+
+    ReviewQueue::accept($r['review_id']);
+    eq(value("SELECT title FROM todo_links WHERE todo_id = 10"), 'Bericht', 'added on accept');
+    eq(mcp('todos.add_link', ['todo_id' => 10, 'url' => 'https://example.org/report'])['status'], 'no_change', 'already there');
+    eq(mcp('todos.list', ['project_id' => 1])['todos'][0]['links'][0]['url'], 'https://example.org/report', 'listed');
+    eq(mcp('contacts.get', ['contact_id' => 1])['todos'][0]['links'][0]['title'] ?? null, 'Bericht', 'contacts.get carries the links');
+});
+
+test('todos.remove_link: a proposal; rejecting keeps the link, accepting removes it', function () {
+    $linkId = (int) value("SELECT id FROM todo_links WHERE todo_id = 10");
+    $r = mcp('todos.remove_link', ['link_id' => $linkId]);
+    eq(review($r['review_id'])['kind'], 'unlink', 'kind');
+    ReviewQueue::reject($r['review_id']);
+    eq((int) value("SELECT COUNT(*) FROM todo_links WHERE id = :id", ['id' => $linkId]), 1, 'kept on reject');
+
+    $r = mcp('todos.remove_link', ['link_id' => $linkId]);
+    ReviewQueue::accept($r['review_id']);
+    eq((int) value("SELECT COUNT(*) FROM todo_links WHERE id = :id", ['id' => $linkId]), 0, 'removed on accept');
+    ok(str_contains(refused('todos.remove_link', ['link_id' => $linkId]), 'not found'), 'gone');
+});
+
+test('on a pending to-do, links are added and removed directly', function () {
+    $todoId = (int) value("SELECT id FROM todos WHERE title = 'Offen'");
+    $r = mcp('todos.add_link', ['todo_id' => $todoId, 'url' => 'https://example.org/direct', 'title' => 'Direkt']);
+    eq($r['status'], 'linked_pending_record', 'added');
+    $r = mcp('todos.remove_link', ['link_id' => $r['link']['id']]);
+    eq($r['status'], 'unlinked_pending_record', 'removed');
+});
+
+// =============================================================================
 
 $failed = 0;
 foreach ($results as [$name, $passed, $message]) {
