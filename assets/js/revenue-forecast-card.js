@@ -350,7 +350,7 @@
 
             const rows = shown.map(g => `
                 <li class="rf-tip-project" ${shared.splitBy === 'product' ? `data-product="${esc(g.p.product)}"` : `data-tone="${toneOf(g.p.stage)}"`}>
-                    <span class="rf-tip-dot" aria-hidden="true"></span>
+                    <span class="rf-tip-bar" aria-hidden="true"></span>
                     <span class="rf-tip-main">
                         <a href="#" class="rf-tip-name" data-crm-action="open-project-overview" data-project-id="${esc(g.p.id)}">${esc(g.p.name)}</a>${g.p.complete ? (g.parts.some(x => x.o < 0) ? '<span class="rf-overdue">Overdue</span>' : '<span class="rf-overdue is-open">Not paid yet</span>') : ''}
                     </span>

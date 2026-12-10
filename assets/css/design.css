@@ -2220,16 +2220,19 @@ input[type="checkbox"] {
 
 .rf-tip-project {
     display: grid;
-    grid-template-columns: 8px minmax(0, 1fr) auto;
+    grid-template-columns: 4px minmax(0, 1fr) auto;
     align-items: baseline;
-    gap: 0 8px;
+    gap: 0 10px;
     padding: 5px 0;
 }
 
-.rf-tip-dot {
-    width: 8px;
-    height: 8px;
-    border-radius: var(--r-full); corner-shape: round;
+/* The project's stage (or product) as a coloured stripe beside it, as Home's
+   own projects carry it; as tall as the name and its mark under it. */
+.rf-tip-bar {
+    align-self: stretch;
+    width: 4px;
+    min-height: 18px;
+    border-radius: calc(2px * var(--squircle-scale)); corner-shape: var(--squircle-shape);
     background: var(--rf-tone, var(--stage-lead));
 }
 
