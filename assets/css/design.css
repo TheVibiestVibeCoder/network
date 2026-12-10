@@ -2254,12 +2254,6 @@ input[type="checkbox"] {
     text-underline-offset: 2px;
 }
 
-.rf-tip-part {
-    font-size: var(--t-xs);
-    line-height: 1.45;
-    color: var(--c-ink-3);
-}
-
 .rf-tip-amount {
     font-weight: 600;
 }

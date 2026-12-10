@@ -333,21 +333,9 @@
             return Array.from(byId.values()).filter(g => g.p).sort((a, b) => b.amount - a.amount);
         }
 
-        /** One payment or budget share, the way the table's Counted column puts it. */
-        function partLine(ctx, g, part) {
-            const pct = g.p.complete ? '' : ' × ' + Math.round(ctx.f.current.perProject[g.p.id].factor * 100) + '%';
-            if (part.kind === 'payment') {
-                const what = part.full ? 'Payment in full ' : 'Payment ';
-                const when = part.o < 0 ? ' · due ' + RF.monthName(part.o, ctx.now)
-                    : part.o > 0 && g.p.complete ? ' · expected ' + RF.monthName(part.o, ctx.now) : '';
-                return what + RF.money(part.raw) + pct + when;
-            }
-            return 'Budget left ' + RF.money(part.raw) + pct + (part.months === 0 ? ' · no end date' : ' · at the end');
-        }
-
         const TIP_LIMIT = 8;
 
-        /** The tooltip beside a hovered column: which projects, which payments. */
+        /** The tooltip beside a hovered column: which projects, each with its amount - not how it is made up. */
         function tipHtml(ctx, i) {
             const groups = columnProjects(ctx, i);
             const close = `<button type="button" class="rf-tip-close" data-rf-tip-close aria-label="Close">${ICON_CLOSE}</button>`;
@@ -365,7 +353,6 @@
                     <span class="rf-tip-dot" aria-hidden="true"></span>
                     <span class="rf-tip-main">
                         <a href="#" class="rf-tip-name" data-crm-action="open-project-overview" data-project-id="${esc(g.p.id)}">${esc(g.p.name)}</a>${g.p.complete ? (g.parts.some(x => x.o < 0) ? '<span class="rf-overdue">Overdue</span>' : '<span class="rf-overdue is-open">Not paid yet</span>') : ''}
-                        ${g.parts.map(part => `<span class="rf-tip-part">${esc(partLine(ctx, g, part))}</span>`).join('')}
                     </span>
                     <span class="rf-tip-amount">${esc(RF.money(g.amount))}</span>
                 </li>`).join('');
