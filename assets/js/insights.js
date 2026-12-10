@@ -334,23 +334,6 @@
         return `<div class="ins-mix-row"><span class="ins-mix-y">${esc(label)}</span><div class="ins-mix-bar" role="group" aria-label="${esc(label + ': ' + mix.parts.map(x => x.name + ' ' + pct(x.share)).join(', '))}">${segs}</div><span class="ins-mix-t">${esc(money(mix.total))}</span></div>`;
     }
 
-    function mixCard(m) {
-        const p = state.parts.period;
-        if (!m.cur.parts.length) return card('ins-span-6', head('Product mix'), empty('No invoices in this period.'));
-        const names = [];
-        [m.cur].concat(m.prev && m.prev.parts.length ? [m.prev] : []).forEach(x => x.parts.forEach(part => { if (!names.find(n => n.name === part.name)) names.push(part); }));
-        const order = state.data.products.map(x => x.name).concat([IC.NO_PRODUCT]);
-        names.sort((a, b) => order.indexOf(a.name) - order.indexOf(b.name));
-        const none = m.cur.parts.find(x => x.name === IC.NO_PRODUCT);
-        const note = none && none.share >= 0.2
-            ? `<b>${pct(none.share)}</b> of the revenue without a product.`
-            : '';
-        const rows = (m.prev && m.prev.parts.length ? mixRow(p.kind === 'year' ? String(p.year - 1) : 'Before', m.prev, range(p.prev.start, p.prev.end)) : '')
-            + mixRow(p.kind === 'year' ? String(p.year) : (p.kind === '12m' ? '12 months' : 'All'), m.cur, periodRange());
-        return card('ins-span-6', head('Product mix'),
-            `<div class="ins-mix">${rows}</div>${legend(names.map(x => [sw(x.color || NONE_TONE), x.name]))}`, note);
-    }
-
     function miniBars(list, key, sc, label, below, drillOf) {
         const n = list.length;
         const lastIndex = n - 1;
@@ -364,7 +347,7 @@
     }
 
     function inflowCard(list) {
-        if (!list.length) return card('ins-span-6', head('Inflow'), empty('Nothing in this period yet.'));
+        if (!list.length) return card('ins-span-12', head('Inflow'), empty('Nothing in this period yet.'));
         const sc = Math.max.apply(null, list.map(x => Math.max(x.leads, x.offers)).concat([1]));
         const n = list.length;
         const every = n > 12 ? Math.ceil(n / 12) : 1;
@@ -379,7 +362,7 @@
         const body = `${miniBars(list, 'leads', sc, 'New projects', '', leads)}
             <div class="ins-mini-gap"></div>
             ${miniBars(list, 'offers', sc, 'Offers sent', xLabels(list.map((x, i) => ({ left: P((i + 0.5) / n), label: n > 12 ? monthLabel(x.month) + ' ' + x.month.slice(2, 4) : monthLabel(x.month) })).filter((x, i) => i % every === 0)), offers)}`;
-        return card('ins-span-6', head('Inflow'), body, note);
+        return card('ins-span-12', head('Inflow'), body, note);
     }
 
     function renderOverview(parts) {
@@ -387,7 +370,7 @@
             ${overviewKpis(parts.kpis)}
             ${revenueCard(parts.cumulative)}
             ${quartersCard(parts.quarters)}
-            ${mixCard(parts.mix)}
+            ${productCard(parts.byProduct, parts.mix)}
             ${inflowCard(parts.inflow)}`;
     }
 
@@ -498,28 +481,14 @@
         </div>`;
     }
 
-    /** A half ring of shares, left to right, 2px apart: [{ share, color, title }]. */
-    function halfDonut(parts, center) {
-        const shown = parts.filter(x => x.share > 0.0005);
-        const gap = shown.length > 1 ? 0.6 : 0;
-        let at = 0;
-        // The circle is 200 long; its upper half, from the left, is the first 100.
-        const arcs = shown.map(x => {
-            const len = x.share * 100;
-            const html = `<circle cx="100" cy="100" r="78" pathLength="200" stroke="${x.color}" stroke-dasharray="${Math.max(0.01, len - gap).toFixed(2)} 200" stroke-dashoffset="${(-at).toFixed(2)}"${x.attrs || ''}><title>${esc(x.title)}</title></circle>`;
-            at += len;
-            return html;
-        }).join('');
-        return `<div class="ins-half" role="group" aria-label="${esc(shown.map(x => x.title).join(', '))}">
-            <svg viewBox="0 0 200 112"><g transform="rotate(180 100 100)"><circle class="ins-donut-bg" cx="100" cy="100" r="78" pathLength="200" stroke-dasharray="100 200"/>${arcs}</g></svg>
-            <span class="ins-half-c">${center}</span>
-        </div>`;
-    }
-
-    /** Revenue by product as a half ring; beside it each product with its won, order size and time to win. */
-    function productCard(t) {
-        const sub = '';
-        if (!t.rows.length) return card('ins-span-12', head('By product', sub), empty('Nothing invoiced or decided in this period.'));
+    /**
+     * By product (Overview): how the revenue splits between the products, as
+     * bars - with the year before above for comparison - and under them each
+     * product's card: revenue and share, won, median order, time to win.
+     */
+    function productCard(t, m) {
+        const p = state.parts.period;
+        if (!t.rows.length) return card('ins-span-12', head('By product'), empty('Nothing invoiced or decided in this period.'));
         const rows = t.rows.slice().sort((a, b) => (a.name === IC.NO_PRODUCT) - (b.name === IC.NO_PRODUCT) || b.revenue - a.revenue);
         const color = r => r.color || NONE_TONE;
         const pr = periodRange();
@@ -528,8 +497,10 @@
             { label: 'Won', q: { what: 'deals', by: 'decided', range: pr, outcomes: ['won'], product: r.name } },
             { label: 'Lost', q: { what: 'deals', by: 'decided', range: pr, outcomes: ['lost'], product: r.name } }
         ] });
-        const ring = halfDonut(rows.filter(r => r.revenue > 0).map(r => ({ share: r.share || 0, color: color(r), title: r.name + ': ' + pct(r.share) + ' (' + money(r.revenue) + ')', attrs: act(detail(r)) })),
-            `<b>${esc(money(t.total.revenue))}</b><small>revenue</small>`);
+        const bars = m.cur.parts.length
+            ? `<div class="ins-mix">${(m.prev && m.prev.parts.length ? mixRow(p.kind === 'year' ? String(p.year - 1) : 'Before', m.prev, range(p.prev.start, p.prev.end)) : '')
+                + mixRow(p.kind === 'year' ? String(p.year) : (p.kind === '12m' ? '12 months' : 'All'), m.cur, pr)}</div>`
+            : '';
         const facts = r => [
             r.decided ? `${r.won} of ${r.decided} won` : (r.won ? `${r.won} won` : ''),
             r.order ? `median order ${money(r.order)}` : '',
@@ -541,7 +512,9 @@
             <span class="ins-pt-v">${esc(money(r.revenue))}${r.revenue > 0 && r.share !== null ? `<small>${pct(r.share)}</small>` : ''}</span>
             ${facts(r) ? `<span class="ins-pt-s">${esc(facts(r))}</span>` : ''}
         </li>`).join('');
-        return card('ins-span-12', head('By product', sub), `<div class="ins-byp is-half">${t.total.revenue > 0 ? ring : ''}<ul class="ins-ptiles">${tiles}</ul></div>`);
+        const none = m.cur.parts.find(x => x.name === IC.NO_PRODUCT);
+        const note = none && none.share >= 0.2 ? `<b>${pct(none.share)}</b> of the revenue without a product.` : '';
+        return card('ins-span-12', head('By product'), `${bars}<ul class="ins-ptiles">${tiles}</ul>`, note);
     }
 
     /**
@@ -585,8 +558,7 @@
 
     function renderSales(parts) {
         return `${funnelCard(parts.funnel)}
-            ${orderSizeCard(parts.orderSizes)}
-            ${productCard(parts.byProduct)}`;
+            ${orderSizeCard(parts.orderSizes)}`;
     }
 
     // ------------------------------------------------------------------
