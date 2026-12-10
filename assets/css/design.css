@@ -14886,8 +14886,9 @@ textarea.form-input:focus,
 .ins-half-c { position: absolute; left: 0; right: 0; bottom: 6px; display: flex; flex-direction: column; align-items: center; pointer-events: none; }
 .ins-half-c b { font-size: 22px; font-weight: 700; letter-spacing: -0.02em; color: var(--c-ink); }
 .ins-half-c small { font-size: var(--t-xs); color: var(--c-ink-3); }
-.ins-ptiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 18px 28px; margin: 0; padding: 0; list-style: none; }
-.ins-pt-tile { display: flex; flex-direction: column; gap: 3px; min-width: 0; padding-left: 14px; border-left: 1px solid var(--c-line-2); }
+.ins-ptiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 12px; margin: 0; padding: 0; list-style: none; }
+.ins-pt-tile { display: flex; flex-direction: column; gap: 3px; min-width: 0; padding: 12px 14px; border-radius: var(--r-md); background: color-mix(in srgb, var(--pt-tone, var(--c-ink-4)) 9%, var(--c-surface)); }
+.ins-pt-tile.is-none { background: var(--c-tint-3); }
 .ins-pt-n { display: flex; align-items: center; gap: 8px; min-width: 0; font-size: var(--t-sm); font-weight: 600; color: var(--c-ink); }
 .ins-pt-n span:last-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ins-pt-v { font-size: 20px; font-weight: 700; letter-spacing: -0.02em; color: var(--c-ink); font-variant-numeric: tabular-nums; white-space: nowrap; }
@@ -15997,9 +15998,10 @@ button.fin-sc-dot:focus-visible {
 /* Tiles, rows and lines that open details: a quiet tint under the pointer. */
 #insPage .ins-kpi.is-act { transition: background-color var(--dur-1) var(--ease); }
 #insPage .ins-kpi.is-act:is(:hover, .is-picked) { background: color-mix(in srgb, var(--c-tint-3) 70%, var(--c-surface)); }
-#insPage :is(.ins-sl, .ins-list li, .ins-pt-tile)[data-drill] { border-radius: var(--r-sm); transition: background-color var(--dur-1) var(--ease); }
+#insPage :is(.ins-sl, .ins-list li)[data-drill] { border-radius: var(--r-sm); transition: background-color var(--dur-1) var(--ease); }
+#insPage .ins-pt-tile[data-drill] { transition: background-color var(--dur-1) var(--ease); }
 #insPage :is(.ins-sl, .ins-list li)[data-drill]:is(:hover, .is-picked) { background: var(--c-tint-3); box-shadow: -6px 0 0 var(--c-tint-3), 6px 0 0 var(--c-tint-3); }
-#insPage .ins-pt-tile[data-drill]:is(:hover, .is-picked) { background: var(--c-tint-3); }
+#insPage .ins-pt-tile[data-drill]:is(:hover, .is-picked) { background: color-mix(in srgb, var(--pt-tone, var(--c-ink-4)) 16%, var(--c-surface)); }
 #insPage .ins-gr-line[data-drill]:is(:hover, .is-picked) .ins-gr-b { filter: brightness(1.12); }
 #insPage .ins-gr-sum > [data-drill]:is(:hover, .is-picked) { color: var(--c-ink); text-decoration: underline; text-underline-offset: 3px; }
 

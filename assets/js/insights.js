@@ -535,7 +535,8 @@
             r.order ? `median order ${money(r.order)}` : '',
             r.days !== null ? `${Math.round(r.days)} days to win` : ''
         ].filter(Boolean).join(', ');
-        const tiles = rows.map(r => `<li class="ins-pt-tile${r.name === IC.NO_PRODUCT ? ' is-none' : ''}"${act(detail(r))}>
+        // Each product's card is a pale wash of its own colour (design.css).
+        const tiles = rows.map(r => `<li class="ins-pt-tile${r.name === IC.NO_PRODUCT ? ' is-none' : ''}" style="--pt-tone:${esc(color(r))}"${act(detail(r))}>
             <span class="ins-pt-n">${sw(color(r))}<span>${esc(r.name)}</span></span>
             <span class="ins-pt-v">${esc(money(r.revenue))}${r.revenue > 0 && r.share !== null ? `<small>${pct(r.share)}</small>` : ''}</span>
             ${facts(r) ? `<span class="ins-pt-s">${esc(facts(r))}</span>` : ''}
