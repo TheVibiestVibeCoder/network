@@ -310,6 +310,23 @@ if ($isAuthenticated) {
     $projectView = UserPrefs::get(Database::getInstance(), 'project_view');
 }
 
+// "What's new" (assets/js/whats-new.js): shown until the person has gone
+// through it to "Done"; closing it brings it back next time. A new release
+// is a new edition here and in UserPrefs::ALLOWED['whats_new'].
+$whatsNew = null;
+if ($isAuthenticated) {
+    $whatsNewEdition = '2026-12';
+    if (UserPrefs::get(Database::getInstance(), 'whats_new') !== $whatsNewEdition) {
+        $whatsNew = [
+            'edition' => $whatsNewEdition,
+            // Who gets which page: guests only for whoever may make appointments.
+            'entities' => count(Rights::readableEntities()),
+            'entityName' => Rights::readableEntities() ? Rights::ENTITIES[Rights::readableEntities()[0]]['name'] : '',
+            'calendar' => $canCalendarEdit,
+        ];
+    }
+}
+
 /**
  * Throttle password-reset requests so the form cannot be used to flood an
  * inbox, or to hammer the mailer. Limits are per email and per IP.
@@ -2707,6 +2724,10 @@ function assetUrl(string $path): string
         <script src="<?= assetUrl('assets/js/sheet-motion.js') ?>"></script>
         <script src="<?= assetUrl('assets/js/format.js') ?>"></script>
         <script src="<?= assetUrl('assets/js/scope.js') ?>"></script>
+        <?php if ($whatsNew !== null): ?>
+        <meta name="crm-whats-new" content="<?= htmlspecialchars(json_encode($whatsNew), ENT_QUOTES, 'UTF-8') ?>">
+        <script src="<?= assetUrl('assets/js/whats-new.js') ?>"></script>
+        <?php endif; ?>
         <script src="<?= assetUrl('assets/js/skeleton.js') ?>"></script>
         <script src="<?= assetUrl('assets/js/products.js') ?>"></script>
         <script src="<?= assetUrl('assets/js/project-payments.js') ?>"></script>

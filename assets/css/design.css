@@ -16652,3 +16652,327 @@ button.scope-rail:hover { background: var(--c-tint-3); }
 }
 
 .scope-rail .scope-mark { width: 34px; height: 30px; }
+
+/* ==========================================================================
+   What's new (assets/js/whats-new.js): a popup, one page per change, each
+   with a short looping animation above its words. Quiet movement only:
+   fades and slides, nothing that bounces.
+   ========================================================================== */
+
+.whats-new .modal-content {
+    max-width: 460px;
+    overflow: hidden;
+}
+
+.wn-close {
+    position: absolute;
+    top: 12px;
+    right: 12px;
+    z-index: 2;
+}
+
+.wn-stage {
+    position: relative;
+    display: grid;
+    place-items: center;
+    height: 210px;
+    overflow: hidden;
+    background: var(--c-bg);
+    border-bottom: 1px solid var(--c-line-2);
+}
+
+.wn-body { padding: 20px 24px 6px; }
+
+.wn-title {
+    margin: 0 0 6px;
+    color: var(--c-ink);
+    font-size: var(--t-lg);
+    font-weight: 700;
+    letter-spacing: -0.01em;
+}
+
+.wn-text {
+    margin: 0;
+    color: var(--c-ink-2);
+    font-size: var(--t-base);
+    line-height: 1.5;
+}
+
+.wn-foot {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 18px 24px 20px;
+}
+
+.wn-dots {
+    display: flex;
+    gap: 6px;
+    margin-right: auto;
+}
+
+.wn-dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--c-line-strong);
+    transition: background-color var(--dur-2) var(--ease), width var(--dur-2) var(--ease);
+}
+
+.wn-dot.is-active {
+    width: 16px;
+    border-radius: 3px;
+    background: var(--c-accent);
+}
+
+/* ---- Consulting and Awareness: company, both, association, round again ---- */
+
+.wn-entities {
+    display: flex;
+    align-items: center;
+    gap: 28px;
+}
+
+.wn-brand {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    padding: 10px 12px;
+    border-radius: var(--r-md); corner-shape: var(--squircle-shape);
+    background: var(--c-surface);
+    box-shadow: var(--e-1);
+    color: var(--c-ink);
+    font-size: var(--t-md);
+}
+
+.wn-brand-name b { font-weight: 700; }
+
+.wn-cycle {
+    position: relative;
+    display: block;
+    width: 30px;
+    height: 26px;
+}
+
+.wn-state {
+    position: absolute;
+    inset: 0;
+    opacity: 0;
+    animation: 9s var(--ease) infinite;
+}
+
+.wn-a { animation-name: wnShowA; }
+.wn-b { animation-name: wnShowB; }
+.wn-c { animation-name: wnShowC; }
+
+.wn-cards {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    width: 180px;
+}
+
+.wn-card {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding: 10px 12px;
+    border-radius: var(--r-md); corner-shape: var(--squircle-shape);
+    background: var(--c-surface);
+    box-shadow: var(--e-1);
+    animation: 9s var(--ease) infinite;
+}
+
+.wn-card-title {
+    color: var(--c-ink);
+    font-size: var(--t-sm);
+    font-weight: 600;
+}
+
+.wn-tags { display: flex; gap: 5px; }
+
+.wn-tag,
+.wn-tags .entity-chip {
+    display: inline-flex;
+    align-items: center;
+    height: 17px;
+    padding: 0 6px;
+    border-radius: 5px;
+    font-size: 10px;
+    font-weight: 700;
+}
+
+.wn-tag {
+    background: color-mix(in srgb, var(--product-workshop) 13%, var(--c-surface));
+    color: color-mix(in srgb, var(--product-workshop) 78%, var(--c-ink));
+}
+
+.wn-dim-a { animation-name: wnDimInA; }
+.wn-dim-c { animation-name: wnDimInC; }
+
+@keyframes wnShowA { 0%, 28% { opacity: 1; } 33%, 95% { opacity: 0; } 100% { opacity: 1; } }
+@keyframes wnShowB { 0%, 28% { opacity: 0; } 33%, 61% { opacity: 1; } 66%, 100% { opacity: 0; } }
+@keyframes wnShowC { 0%, 61% { opacity: 0; } 66%, 95% { opacity: 1; } 100% { opacity: 0; } }
+@keyframes wnDimInA { 0%, 28% { opacity: 0.25; } 33%, 95% { opacity: 1; } 100% { opacity: 0.25; } }
+@keyframes wnDimInC { 0%, 61% { opacity: 1; } 66%, 95% { opacity: 0.25; } 100% { opacity: 1; } }
+
+/* ---- Guests: typed in, the invitation goes, the answer comes back ---- */
+
+.wn-invite {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 22px;
+}
+
+.wn-sheet {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    width: 230px;
+    padding: 14px 16px;
+    border-radius: var(--r-lg); corner-shape: var(--squircle-shape);
+    background: var(--c-surface);
+    box-shadow: var(--e-1);
+}
+
+.wn-sheet-title { color: var(--c-ink); font-size: var(--t-base); font-weight: 700; }
+.wn-sheet-when { color: var(--c-ink-3); font-size: var(--t-xs); }
+
+.wn-sheet-label {
+    margin-top: 10px;
+    color: var(--c-ink-3);
+    font-size: 11px;
+    font-weight: 600;
+}
+
+.wn-guest {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    height: 28px;
+    padding: 0 8px;
+    border-radius: var(--r-sm); corner-shape: var(--squircle-shape);
+    background: var(--c-sunken);
+    font-size: var(--t-xs);
+}
+
+.wn-guest-text {
+    max-width: 0;
+    overflow: hidden;
+    color: var(--c-ink);
+    white-space: nowrap;
+    animation: wnType 7s steps(16, end) infinite;
+}
+
+.wn-answer {
+    padding: 2px 6px;
+    border-radius: 4px;
+    background: color-mix(in srgb, var(--c-success) 16%, var(--c-surface));
+    color: color-mix(in srgb, var(--c-success) 70%, var(--c-ink));
+    font-size: 10px;
+    font-weight: 700;
+    opacity: 0;
+    animation: wnAnswer 7s var(--ease) infinite;
+}
+
+.wn-mail {
+    width: 34px;
+    height: 34px;
+    color: var(--c-accent);
+    opacity: 0;
+    animation: wnMail 7s var(--ease) infinite;
+}
+
+.wn-mail svg { width: 100%; height: 100%; }
+
+@keyframes wnType { 0%, 8% { max-width: 0; } 30%, 95% { max-width: 130px; } 100% { max-width: 0; } }
+@keyframes wnMail {
+    0%, 34% { opacity: 0; transform: translateX(-30px); }
+    42% { opacity: 1; transform: translateX(0); }
+    52% { opacity: 1; transform: translateX(14px); }
+    58%, 100% { opacity: 0; transform: translateX(34px); }
+}
+@keyframes wnAnswer { 0%, 64% { opacity: 0; } 70%, 95% { opacity: 1; } 100% { opacity: 0; } }
+
+/* ---- Timeline: the projects laid out across the months ---- */
+
+.wn-timeline {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    width: 340px;
+    padding: 12px 14px 14px;
+    border-radius: var(--r-lg); corner-shape: var(--squircle-shape);
+    background: var(--c-surface);
+    box-shadow: var(--e-1);
+}
+
+.wn-months {
+    display: grid;
+    grid-template-columns: repeat(6, 1fr);
+    color: var(--c-ink-4);
+    font-size: 10px;
+    font-weight: 600;
+}
+
+.wn-lane {
+    position: relative;
+    height: 24px;
+    border-radius: 6px;
+    background: var(--c-tint-3);
+}
+
+.wn-bar {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: var(--from);
+    right: calc(100% - var(--to));
+    display: flex;
+    align-items: center;
+    padding: 0 8px;
+    overflow: hidden;
+    border-radius: 6px;
+    color: #fff;
+    font-size: 10px;
+    font-weight: 600;
+    white-space: nowrap;
+    transform-origin: left center;
+    animation: wnBar 6s var(--ease) infinite;
+    animation-delay: calc(var(--i) * 0.25s);
+}
+
+.wn-bar.is-progress { background: var(--stage-progress); }
+.wn-bar.is-proposal { background: var(--stage-proposal); }
+.wn-bar.is-lead { background: var(--stage-lead); color: var(--c-ink); }
+
+.wn-today {
+    position: absolute;
+    top: 30px;
+    bottom: 10px;
+    left: calc(14px + (100% - 28px) * 0.3);
+    width: 2px;
+    border-radius: 1px;
+    background: var(--c-danger);
+    opacity: 0;
+    animation: wnToday 6s var(--ease) infinite;
+}
+
+@keyframes wnBar { 0% { transform: scaleX(0); opacity: 0; } 18%, 90% { transform: scaleX(1); opacity: 1; } 100% { transform: scaleX(1); opacity: 0; } }
+@keyframes wnToday { 0%, 30% { opacity: 0; } 40%, 90% { opacity: 1; } 100% { opacity: 0; } }
+
+/* Without motion: each page as its animation ends. */
+@media (prefers-reduced-motion: reduce) {
+    .whats-new :is(.wn-state, .wn-card, .wn-guest-text, .wn-answer, .wn-mail, .wn-bar, .wn-today) { animation: none; }
+    .wn-b, .wn-answer, .wn-today { opacity: 1; }
+    .wn-guest-text { max-width: 130px; }
+}
+
+@media (max-width: 480px) {
+    .wn-entities { flex-direction: column; gap: 14px; }
+    .wn-timeline { width: calc(100vw - 80px); }
+    .wn-stage { height: 230px; }
+}

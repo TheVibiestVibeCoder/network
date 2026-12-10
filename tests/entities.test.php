@@ -502,6 +502,14 @@ test('the page says whose data it shows', function () use ($as) {
     ok(str_contains($admin, 'id="userSheet"'), 'and the sheet for a person\'s rights');
 });
 
+test('"What\'s new" shows until it is gone through to Done', function () use ($as) {
+    ok(str_contains($as['dc']->get('/index.php')['body'], 'name="crm-whats-new"'), 'shown the first time');
+    ok(str_contains($as['dc']->get('/index.php')['body'], 'name="crm-whats-new"'), 'and again while not done');
+    eq($as['dc']->request('POST', '/api/profile.php?action=pref', ['name' => 'whats_new', 'value' => '2026-12'])['status'], 200, 'Done');
+    ok(!str_contains($as['dc']->get('/index.php')['body'], 'name="crm-whats-new"'), 'not shown after Done');
+    ok(str_contains($as['da']->get('/index.php')['body'], 'name="crm-whats-new"'), 'still shown to the others');
+});
+
 // =============================================================================
 // Report
 // =============================================================================
