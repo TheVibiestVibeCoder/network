@@ -942,6 +942,14 @@
     box-shadow: none;
 }
 
+/* A proposed company's row in the company list (design.css styles the row,
+   hover included, by id). */
+#listView .company-group .company-header.is-proposed,
+#listView .company-group .company-header.is-proposed:hover {
+    background: color-mix(in srgb, var(--c-claude) 10%, var(--c-surface));
+    box-shadow: none;
+}
+
 /* Cards keep their lift. */
 #projectsView .project-card.is-proposed,
 #projectsView .project-card.is-proposed:hover {

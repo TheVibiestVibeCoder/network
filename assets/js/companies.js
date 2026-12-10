@@ -229,6 +229,10 @@
     function renderHead() {
         const c = state.company;
         els.title.textContent = c ? c.name : state.name;
+        // Claude's mark on a company it proposed, as on a proposed contact.
+        if (c && c.review_status === 'pending' && window.CRMReview) {
+            els.title.insertAdjacentHTML('beforeend', ' ' + window.CRMReview.badge(c));
+        }
         els.editBtn.hidden = !c;
         if (!c) {
             els.sub.textContent = 'Notes filed under this name';

@@ -1305,13 +1305,15 @@
             const last = lastText(c);
             const quiet = k === 'customer' && (last.quiet || !c.last_note);
             const dots = (c.products || []).map(p => `<span class="company-product-dot" data-product="${escapeHtml(p)}" title="${escapeHtml(p)}"></span>`).join('');
+            // A company Claude proposed: tinted and marked, as a proposed contact is.
+            const isProposed = c.review_status === 'pending';
             html += `<div class="company-group${open ? ' is-open' : ''}">
-                <div class="company-header company-row${count ? ' is-foldable' : ''}" data-company-fold="${escapeHtml(key)}"
+                <div class="company-header company-row${count ? ' is-foldable' : ''}${isProposed ? ' is-proposed' : ''}" data-company-fold="${escapeHtml(key)}"
                     ${count ? `role="button" tabindex="0" aria-expanded="${open}"` : ''}>
                     ${count ? ICON_CHEVRON : '<span class="company-chevron-space"></span>'}
                     <span class="company-mark is-${k}" aria-hidden="true">${escapeHtml(initials(r.name))}</span>
                     <span class="company-main">
-                        <button type="button" class="company-name" data-open-company="${escapeHtml(c.id)}" data-company-name="${escapeHtml(r.name)}" title="Open ${escapeHtml(r.name)}">${escapeHtml(r.name)}</button>
+                        <button type="button" class="company-name" data-open-company="${escapeHtml(c.id)}" data-company-name="${escapeHtml(r.name)}" title="Open ${escapeHtml(r.name)}">${escapeHtml(r.name)}</button>${isProposed ? ' ' + reviewBadge(c) : ''}
                         <span class="company-meta">
                             <span class="company-kind is-${k}">${k === 'customer' ? 'Customer' : k === 'prospect' ? 'Prospect' : 'No project'}</span>
                             ${dots ? `<span class="company-products">${dots}</span>` : ''}
@@ -6455,6 +6457,14 @@
                 refreshData();
             }
             updateContactCount();
+
+            // A company proposal: the company list is cached apart from the
+            // contacts, so it is fetched again (and drawn on crm:companies-changed).
+            if ((detail.entity_type === 'company' || detail.bulk) && window.CRMCompany) {
+                window.CRMCompany.refresh();
+                const rejected = detail.entity_type === 'company' && detail.action === 'reject' && (detail.kind || 'create') === 'create';
+                if (rejected && window.CRMCompany.isOpen()) window.CRMCompany.close();
+            }
 
             // The record on screen is gone when its proposal as a new record
             // was rejected, or a proposal to delete it accepted; everything
