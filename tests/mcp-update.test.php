@@ -429,6 +429,19 @@ test('projects.get and payments.list show each payment\'s invoice and its state'
 });
 
 // =============================================================================
+// 2e. Archive reason
+// =============================================================================
+
+test('records.delete on a project carries an archive reason; only known reasons, only for projects', function () {
+    $r = mcp('records.delete', ['entity' => 'project', 'id' => 1, 'reason' => 'Kunde hat abgesagt', 'archive_reason' => 'went_elsewhere']);
+    eq(review($r['review_id'])['payload'], ['archive_reason' => 'went_elsewhere'], 'payload');
+    ReviewQueue::withdraw($r['review_id']);
+    ok(str_contains(refused('records.delete', ['entity' => 'project', 'id' => 1, 'reason' => 'x', 'archive_reason' => 'weil']), 'archive_reason must be one of'), 'unknown');
+    ok(str_contains(refused('records.delete', ['entity' => 'todo', 'id' => 12, 'reason' => 'x', 'archive_reason' => 'done']), 'only for projects'), 'not a project');
+    eq(array_keys(mcp('meta')['archive_reasons']), array_keys(ProjectArchive::REASONS), 'meta lists them');
+});
+
+// =============================================================================
 
 $failed = 0;
 foreach ($results as [$name, $passed, $message]) {

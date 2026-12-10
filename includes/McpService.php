@@ -218,6 +218,8 @@ final class McpService
                 array_keys(Rights::ENTITIES), array_values(Rights::ENTITIES)),
             // What a project is about: one of these, or none.
             'project_products' => Project::productNames(),
+            // Why a project is archived (records.delete, archive_reason).
+            'archive_reasons' => ProjectArchive::REASONS,
             'todo_priorities' => self::PRIORITIES,
             'document_labels' => ProjectDocument::LABELS,
             'team' => $users,
@@ -1714,7 +1716,18 @@ final class McpService
             }
         }
 
-        $reviewId = ReviewQueue::add('delete', $type, $id, $label, [], $this->deletionSnapshot($type, $record), $this->comment($p));
+        // Why a project goes: one of the archive's reasons, applied when a
+        // person accepts (api/projects.php ?reason=). Optional.
+        $payload = [];
+        $reason = $this->str($p, 'archive_reason', 32);
+        if ($reason !== null) {
+            if ($type !== 'project') {
+                throw new McpError('archive_reason is only for projects.', 422);
+            }
+            $payload['archive_reason'] = $this->enum($reason, array_keys(ProjectArchive::REASONS), 'archive_reason');
+        }
+
+        $reviewId = ReviewQueue::add('delete', $type, $id, $label, $payload, $this->deletionSnapshot($type, $record), $this->comment($p));
 
         return $this->proposed('id', $id, $reviewId, $type === 'project'
             ? 'Archiving it was proposed. Nothing is archived unless a person accepts.'

@@ -67,6 +67,12 @@
         project_note: ['content']
     };
 
+    // Why a project was archived, as ProjectArchive::REASONS names them.
+    const ARCHIVE_REASONS = {
+        done: 'Done', no_budget: 'No budget', no_answer: 'No answer', went_elsewhere: 'Went elsewhere',
+        postponed: 'Postponed', not_a_fit: 'Not a fit', mistake: 'Test or duplicate'
+    };
+
     // Top to bottom, as in the project sheet's stage select.
     const STAGES = ['Complete', 'In Progress', 'Proposal', 'Negotiation', 'Lead'];
     const PRIORITIES = ['', 'low', 'medium', 'high'];
@@ -759,9 +765,11 @@
                 const warning = item.entity_type === 'project'
                     ? 'Accepting moves it to Archived projects, where it can be restored with everything in it.'
                     : 'Accepting deletes it for good.' + (item.entity_type === 'contact' ? ' Its notes, to-dos, tags and project links go with it.' : '');
+                const reason = ARCHIVE_REASONS[p.archive_reason] || p.archive_reason;
                 return (pending ? callout('danger', ICON_WARN, escapeHtml(warning)) : '')
                     + section(item.entity_type === 'project' ? 'The project' : 'What would be deleted',
-                        facts(Object.keys(snapshot).map(field => [FIELD_LABEL[field] || field, displayValue(field, snapshot[field]), LONG_FIELDS.includes(field)])));
+                        facts(Object.keys(snapshot).map(field => [FIELD_LABEL[field] || field, displayValue(field, snapshot[field]), LONG_FIELDS.includes(field)])
+                            .concat(reason ? [['Reason', reason]] : [])));
             }
 
             case 'link':
@@ -1322,7 +1330,10 @@
                 project_note: `api/projects.php?action=delete-note&id=${id}`
             };
             if (!urls[item.entity_type]) throw new Error('This record cannot be deleted from here.');
-            return request(urls[item.entity_type], { method: 'DELETE' });
+            // A project goes to the archive with the reason Claude gave, if it gave one.
+            const reason = item.entity_type === 'project' ? (item.payload || {}).archive_reason : null;
+            const url = urls[item.entity_type] + (reason ? '&reason=' + encodeURIComponent(reason) : '');
+            return request(url, { method: 'DELETE' });
         }
 
         if (item.kind === 'assign') {
