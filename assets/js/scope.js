@@ -218,8 +218,9 @@
     }
 
     // ------------------------------------------------------------------
-    // Bookkeeping and Financials: one organisation's books at a time. With
-    // both in view, each of the two pages carries the choice in its head.
+    // Bookkeeping, Financials and Insights: one organisation's books at a
+    // time. With both in view, each of these pages carries the choice in its
+    // head - one choice for all three.
     // ------------------------------------------------------------------
 
     function bindMoneyPick() {
@@ -229,7 +230,7 @@
             slot.innerHTML = active.map(key => `
                 <button type="button" class="segmented-btn money-pick-option${Scope.money === key ? ' active' : ''}"
                         aria-pressed="${Scope.money === key ? 'true' : 'false'}" data-money="${esc(key)}" title="${esc(Scope.name(key))}">
-                    ${esc(byKey[key] ? byKey[key].word : key)}
+                    <span class="entity-chip entity-chip--${esc(key)}">${esc(byKey[key] ? byKey[key].short : key)}</span>${esc(byKey[key] ? byKey[key].word : key)}
                 </button>`).join('');
             slot.hidden = false;
             slot.addEventListener('click', event => {

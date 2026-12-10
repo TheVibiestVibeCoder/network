@@ -975,12 +975,23 @@
         state.loading = true;
         if (!state.data) skeleton();
         try {
-            const [projects, extra, companies, invoices] = await Promise.all([
+            let [projects, extra, companies, invoices] = await Promise.all([
                 getJson('api/projects.php?' + new URLSearchParams({ search: '', sort: 'name', order: 'ASC' })).then(r => r.data || []),
                 getJson('api/insights.php?action=data').then(r => r.data),
                 window.CRMCompany ? window.CRMCompany.list(true).catch(() => []) : Promise.resolve([]),
                 window.CompanyInvoices && window.CompanyInvoices.items ? window.CompanyInvoices.items().catch(() => []) : Promise.resolve([])
             ]);
+            // One organisation's figures, as the invoices are: with both in
+            // view, the one picked in the head (CRMScope.money) - its projects,
+            // their history and its archived ones.
+            const Scope = window.CRMScope;
+            if (Scope && Scope.both && Scope.money) {
+                const ours = p => (p.entity || 'dc') === Scope.money;
+                projects = projects.filter(ours);
+                const ids = new Set(projects.map(p => Number(p.id)));
+                extra.history = (extra.history || []).filter(h => ids.has(Number(h.project_id)));
+                extra.archived = (extra.archived || []).filter(ours);
+            }
             const products = window.CRMProducts ? window.CRMProducts.list() : [];
             const today = new Date();
             const iso = today.getFullYear() + '-' + String(today.getMonth() + 1).padStart(2, '0') + '-' + String(today.getDate()).padStart(2, '0');

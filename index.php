@@ -1294,6 +1294,8 @@ function assetUrl(string $path): string
                     <div class="view-head ins-top">
                         <div class="view-head-text">
                             <h1 class="view-title">Insights</h1>
+                            <!-- With both organisations in view: whose figures, the same choice as Financials (scope.js). -->
+                            <div class="segmented money-pick" data-money-pick hidden></div>
                         </div>
                         <div class="ins-tools" id="insTools"></div>
                     </div>
