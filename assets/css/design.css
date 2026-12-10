@@ -16198,20 +16198,21 @@ details.bk-import-fields[open] .bk-import-fields-act { visibility: hidden; }
 
 .project-row-assignee { align-items: center; gap: 8px; }
 
-/* With the mark beside it the last column holds both: the mark and the face.
-   The same width on every row, with or without a face, so the columns line up. */
-.project-row:has(.project-row-assignee > .entity-chip) {
+/* Where a list holds a marked project, the last column of all its rows is
+   wide enough for mark and face - the same on every row, so the columns of
+   the list line up whether a row carries the mark or not. */
+.project-rows:has(.project-row-assignee > .entity-chip) .project-row {
     grid-template-columns: minmax(0, 2.4fr) minmax(0, 1.7fr) minmax(110px, 0.9fr) minmax(0, 1.3fr) 60px 64px;
 }
 
 @media (max-width: 900px) {
-    .project-row:has(.project-row-assignee > .entity-chip) {
+    .project-rows:has(.project-row-assignee > .entity-chip) .project-row {
         grid-template-columns: minmax(0, 1fr) auto 52px 64px;
     }
 }
 
 @media (max-width: 480px) {
-    .project-row:has(.project-row-assignee > .entity-chip) {
+    .project-rows:has(.project-row-assignee > .entity-chip) .project-row {
         grid-template-columns: minmax(0, 1fr) auto 64px;
     }
 }
@@ -16535,3 +16536,26 @@ button.scope-rail:hover { background: var(--c-tint-3); }
     background-clip: padding-box;
     box-shadow: none;
 }
+
+
+/* ---- A project's sheet: sections with nothing in them yet ----
+   Out of the way while reading (app.js syncProjectSections); one line at
+   the end of the sheet offers them. Editing shows everything. */
+#projectOverviewModal:not(.is-editing) .ov-section.is-tucked { display: none; }
+
+.ov-add-bar {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 6px;
+    padding-top: 14px;
+}
+
+.ov-add-bar[hidden],
+#projectOverviewModal:is(.is-editing, .is-readonly) .ov-add-bar { display: none; }
+
+/* Users: the invite form opens from the "+" in the head. */
+.users-invite[hidden] { display: none; }
+#usersView .view-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+
+/* Projects: cards or list sits with the order, behind the view button. */
+#projectControls .project-view-switch { flex: none; }

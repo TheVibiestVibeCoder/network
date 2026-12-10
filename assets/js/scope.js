@@ -18,7 +18,9 @@
  *   can(right, level)     e.g. can('finance', 'write')
  *   canWrite(entity)      may this person change that entity's projects?
  *   name(entity)          'Disinfo Consulting'
- *   chip(entity, always)  the small "DC" / "DA" mark - only drawn while both are in view, unless `always`
+ *   chip(entity, always)  the small "DA" mark in a list - only for what is not the company's and only
+ *                         while both are in view, unless `always`
+ *   mark(entity)          the same for a list that always shows both (Home's to-dos)
  *   defaultEntity()       the entity a new project starts in, or null when it has to be chosen
  *   pick(container, selected, onChange)   the two-way choice in a project's sheet
  */
@@ -38,6 +40,7 @@
     const rights = data.rights || {};
     const RANK = { none: 0, read: 1, write: 2 };
     const byKey = Object.fromEntries(entities.map(e => [e.key, e]));
+    const primary = data.primary || 'dc';
 
     function esc(text) {
         return String(text == null ? '' : text).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -86,9 +89,22 @@
         short(entity) {
             return byKey[entity] ? byKey[entity].short : '';
         },
+        /**
+         * In a list: only what is not the company's is marked (most is the
+         * company's, so the mark stays the exception), and only while both
+         * are in view. `always` draws it whatever the entity and the view.
+         */
         chip(entity, always = false) {
-            if (!byKey[entity] || (!always && !Scope.both)) return '';
+            if (!byKey[entity]) return '';
+            if (!always && (!Scope.both || entity === primary)) return '';
             return `<span class="entity-chip entity-chip--${esc(entity)}" title="${esc(byKey[entity].name)}">${esc(byKey[entity].short)}</span>`;
+        },
+        /**
+         * The same mark where the list does not follow the view (the to-dos
+         * on Home, which are always all of them): whenever it is not the company's.
+         */
+        mark(entity) {
+            return entities.length > 1 && entity !== primary ? Scope.chip(entity, true) : '';
         },
         writable() {
             return entities.filter(e => e.write).map(e => e.key);

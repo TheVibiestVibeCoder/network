@@ -958,7 +958,6 @@ function assetUrl(string $path): string
                                         </svg>
                                         <span>Remove photo</span>
                                     </button>
-                                    <p class="profile-photo-hint"><span>JPEG, PNG, GIF or WebP</span> &middot; <span>up to 5 MB</span></p>
                                 </div>
                             </div>
 
@@ -1162,10 +1161,14 @@ function assetUrl(string $path): string
                         <div class="view-head-text">
                             <h1 class="view-title">Users</h1>
                         </div>
+                        <!-- Inviting somebody is the occasional job here: its form opens from this. -->
+                        <button type="button" class="btn btn-primary btn-add" id="inviteToggleBtn" title="Invite someone" aria-label="Invite someone" aria-expanded="false" aria-controls="usersInvite">
+                            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+                        </button>
                     </div>
                     <div class="users-page">
                         <!-- Invite -->
-                        <div class="users-invite">
+                        <div class="users-invite" id="usersInvite" hidden>
                             <form class="users-invite-form" id="inviteUserForm" autocomplete="off">
                                 <div class="users-invite-fields">
                                     <input type="text" id="inviteName" class="form-input" placeholder="Name" maxlength="120" required>
@@ -1179,10 +1182,6 @@ function assetUrl(string $path): string
                                         Invite
                                     </button>
                                 </div>
-                                <p class="users-invite-hint">
-                                    They receive an email with a link to choose their own password &mdash;
-                                    you never see or set it.
-                                </p>
                             </form>
                         </div>
 
@@ -1592,27 +1591,11 @@ function assetUrl(string $path): string
                                     <button type="button" class="segmented-btn active" data-project-group="stage" aria-pressed="true" title="Group by stage">Stage</button>
                                     <button type="button" class="segmented-btn" data-project-group="product" aria-pressed="false" title="Group by product">Product</button>
                                 </div>
-                                <!-- Cards or a list; kept per account (UserPrefs, app.js) -->
-                                <div class="segmented project-view-switch" role="group" aria-label="Show projects as">
-                                    <button type="button" class="segmented-btn<?= $projectView === 'cards' ? ' active' : '' ?>" data-project-view-btn="cards" aria-pressed="<?= $projectView === 'cards' ? 'true' : 'false' ?>" title="Cards">
-                                        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round" aria-hidden="true">
-                                            <rect x="4" y="4" width="7" height="7" rx="1.5"/><rect x="13" y="4" width="7" height="7" rx="1.5"/><rect x="4" y="13" width="7" height="7" rx="1.5"/><rect x="13" y="13" width="7" height="7" rx="1.5"/>
-                                        </svg>
-                                        <span class="sr-only">Cards</span>
-                                    </button>
-                                    <button type="button" class="segmented-btn<?= $projectView === 'list' ? ' active' : '' ?>" data-project-view-btn="list" aria-pressed="<?= $projectView === 'list' ? 'true' : 'false' ?>" title="List">
-                                        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" aria-hidden="true">
-                                            <path d="M9 6h11M9 12h11M9 18h11"/><circle cx="4.5" cy="6" r="1"/><circle cx="4.5" cy="12" r="1"/><circle cx="4.5" cy="18" r="1"/>
-                                        </svg>
-                                        <span class="sr-only">List</span>
-                                    </button>
-                                </div>
                                 <!-- All projects across the months (project-timeline.js) -->
                                 <button type="button" class="btn btn-icon" id="projectTimelineBtn" title="Timeline" aria-label="Timeline">
                                     <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" aria-hidden="true"><path d="M4 6.5h9M8 12h10M11 17.5h9"/></svg>
                                 </button>
-                                <!-- Filters beside the view switch: both change what the list shows. -->
-                                <button type="button" class="btn btn-icon list-filter-toggle" id="projectFilterToggle" title="Filters">
+                                <button type="button" class="btn btn-icon list-filter-toggle" id="projectFilterToggle" title="View: cards or list, and the order" aria-label="View options">
                                     <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M7 12h10M10 17h4"/></svg>
                                 </button>
                                 <?php if ($meetingEnabled): ?>
@@ -1632,6 +1615,22 @@ function assetUrl(string $path): string
                             </div>
                         </div>
                         <div class="list-controls" id="projectControls">
+                                <!-- Cards or a list; kept per account (UserPrefs, app.js). With the order,
+                                 behind the one view button: both are set once and left. -->
+                                <div class="segmented project-view-switch" role="group" aria-label="Show projects as">
+                                    <button type="button" class="segmented-btn<?= $projectView === 'cards' ? ' active' : '' ?>" data-project-view-btn="cards" aria-pressed="<?= $projectView === 'cards' ? 'true' : 'false' ?>" title="Cards">
+                                        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round" aria-hidden="true">
+                                            <rect x="4" y="4" width="7" height="7" rx="1.5"/><rect x="13" y="4" width="7" height="7" rx="1.5"/><rect x="4" y="13" width="7" height="7" rx="1.5"/><rect x="13" y="13" width="7" height="7" rx="1.5"/>
+                                        </svg>
+                                        <span class="sr-only">Cards</span>
+                                    </button>
+                                    <button type="button" class="segmented-btn<?= $projectView === 'list' ? ' active' : '' ?>" data-project-view-btn="list" aria-pressed="<?= $projectView === 'list' ? 'true' : 'false' ?>" title="List">
+                                        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" aria-hidden="true">
+                                            <path d="M9 6h11M9 12h11M9 18h11"/><circle cx="4.5" cy="6" r="1"/><circle cx="4.5" cy="12" r="1"/><circle cx="4.5" cy="18" r="1"/>
+                                        </svg>
+                                        <span class="sr-only">List</span>
+                                    </button>
+                                </div>
                             <div class="sort-controls">
                                 <label>Sort:</label>
                                 <select id="projectSortField" class="form-select">
@@ -1667,7 +1666,6 @@ function assetUrl(string $path): string
                             <span class="deleted-projects-title">Archived projects</span>
                             <span class="deleted-projects-count" id="deletedProjectsCount">0</span>
                         </summary>
-                        <p class="deleted-projects-hint">Restoring brings a project back with its to-dos, notes, tags, contacts and documents.</p>
                         <div class="deleted-projects-list" id="deletedProjectsList"></div>
                     </details>
                 </div>
@@ -2196,7 +2194,7 @@ function assetUrl(string $path): string
                     </div>
 
                     <!-- Assigned Contacts Section -->
-                    <div class="overview-section ov-section">
+                    <div class="overview-section ov-section" data-empty-section="Contact" data-empty-list="projectContacts">
                         <div class="ov-section-head">
                             <h3 class="overview-section-title">Contacts</h3>
                             <button type="button" class="ov-add-btn" id="addProjectContactBtn" aria-expanded="false" aria-controls="projectContactPicker">
@@ -2215,7 +2213,7 @@ function assetUrl(string $path): string
 
                     <!-- Project To-Dos Section: open ones only, one line each
                          until opened. -->
-                    <div class="overview-section ov-section">
+                    <div class="overview-section ov-section" data-empty-section="To-do" data-empty-list="projectTodosList">
                         <div class="ov-section-head">
                             <h3 class="overview-section-title">To-dos</h3>
                             <button type="button" class="ov-add-btn" id="addProjectTodoBtn">
@@ -2231,7 +2229,7 @@ function assetUrl(string $path): string
                     <?php if ($canCalendar): ?>
                     <!-- Appointments linked to this project (team calendar,
                          assets/js/team-calendar.js renderLinked). -->
-                    <div class="overview-section ov-section">
+                    <div class="overview-section ov-section" data-empty-section="Appointment" data-empty-list="projectAppointments">
                         <div class="ov-section-head">
                             <h3 class="overview-section-title">Appointments</h3>
                             <button type="button" class="ov-add-btn" data-tcal-new-for="project" hidden>
@@ -2246,7 +2244,7 @@ function assetUrl(string $path): string
                     <!-- Project Documents Section (assets/js/documents.js).
                          Dragging files over the sheet shows one drop target
                          per label, so a file is labelled as it is added. -->
-                    <div class="overview-section ov-section" id="projectDocuments">
+                    <div class="overview-section ov-section" id="projectDocuments" data-empty-section="Document" data-empty-list="projectDocumentsList">
                         <h3 class="overview-section-title">
                             Documents
                             <span class="pdoc-count" id="projectDocumentsCount" hidden></span>
@@ -2261,7 +2259,7 @@ function assetUrl(string $path): string
                     </div>
 
                     <!-- Project Notes Section -->
-                    <div class="overview-section ov-section">
+                    <div class="overview-section ov-section" data-empty-section="Note" data-empty-list="projectNotesTimeline">
                         <div class="ov-section-head">
                             <h3 class="overview-section-title">Notes</h3>
                             <button type="button" class="ov-add-btn" id="openProjectNoteFormBtn" aria-expanded="false" aria-controls="projectNoteForm">
@@ -2280,6 +2278,9 @@ function assetUrl(string $path): string
                             <!-- Project notes will be populated by JS -->
                         </div>
                     </div>
+                    <!-- The sections with nothing in them yet stay out of the way;
+                         each is one click from here (app.js syncProjectSections). -->
+                    <div class="ov-add-bar" id="projectAddBar" hidden></div>
                 </div>
                 <div class="modal-footer ov-footer">
                     <button type="button" class="btn btn-secondary" id="cancelProjectEditBtn" data-ov="edit">Cancel</button>
@@ -2372,7 +2373,6 @@ function assetUrl(string $path): string
                         <form class="tlink-form" id="todoLinkForm" hidden novalidate>
                             <input type="url" id="todoLinkUrl" class="form-input" placeholder="Paste a Google Drive link…" autocomplete="off" aria-label="Link">
                             <input type="text" id="todoLinkTitle" class="form-input" placeholder="Name (optional)" maxlength="255" autocomplete="off" aria-label="Name">
-                            <p class="tlink-form-hint">Leave the name empty and it is read from Google, where the document is shared by link.</p>
                             <div class="ov-note-form-actions">
                                 <button type="button" class="btn btn-secondary btn-small" id="cancelTodoLinkBtn">Cancel</button>
                                 <button type="submit" class="btn btn-primary btn-small" id="saveTodoLinkBtn">Add link</button>

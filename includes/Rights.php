@@ -445,6 +445,8 @@ class Rights
         }
         return [
             'entities' => $entities,
+            // What most projects belong to: lists only mark the others.
+            'primary' => self::DEFAULT_ENTITY,
             'view' => self::view(),
             'active' => self::activeEntities(),
             'rights' => self::mine(),

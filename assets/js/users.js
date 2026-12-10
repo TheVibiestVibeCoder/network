@@ -143,20 +143,6 @@
             ? 'Has not signed in yet'
             : (lastLogin ? 'Last seen ' + escapeHtml(lastLogin) : 'Never signed in');
 
-        const resendTitle = isPending ? 'Resend invite link' : 'Send a password reset link';
-
-        const toggleBtn = isSelf
-            ? ''
-            : `<button type="button" class="user-action-btn" data-user-action="${isDisabled ? 'enable' : 'disable'}" data-user-id="${user.id}" title="${isDisabled ? 'Enable account' : 'Disable account'}">
-                   ${isDisabled ? ICON_ENABLE : ICON_DISABLE}
-               </button>`;
-
-        const deleteBtn = isSelf
-            ? ''
-            : `<button type="button" class="user-action-btn is-danger" data-user-action="delete" data-user-id="${user.id}" data-user-name="${escapeHtml(user.name)}" title="Delete account">
-                   ${ICON_DELETE}
-               </button>`;
-
         // Reuse the directory profile.js already loaded rather than shipping
         // avatar URLs a second time through the users endpoint.
         const photo = window.CRMPeople ? window.CRMPeople.avatarFor(user.id, user.name) : null;
@@ -177,11 +163,6 @@
                 <div class="user-row-meta">${meta}</div>
                 <div class="user-row-actions">
                     <span class="user-row-rights">${rightsSummary(user)}</span>
-                    <button type="button" class="user-action-btn" data-user-action="resend" data-user-id="${user.id}" title="${resendTitle}">
-                        ${ICON_LINK}
-                    </button>
-                    ${toggleBtn}
-                    ${deleteBtn}
                 </div>
             </div>
         `;
@@ -332,10 +313,6 @@
         }
     }
 
-    const ICON_LINK = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M4.5 12a7.5 7.5 0 1 0 2.2-5.3L4.5 9"/><path d="M4.5 4.5V9H9"/></svg>';
-    const ICON_DISABLE = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8.5"/><path d="M6 6l12 12"/></svg>';
-    const ICON_ENABLE = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8.5"/><path d="m8.5 12.5 2.5 2.5 5-5.5"/></svg>';
-    const ICON_DELETE = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M4.5 7h15"/><path d="M9.5 7V5a1 1 0 0 1 1-1h3a1 1 0 0 1 1 1v2"/><path d="M6.5 7l.8 12a1.5 1.5 0 0 0 1.5 1.4h6.4a1.5 1.5 0 0 0 1.5-1.4l.8-12"/></svg>';
 
     // ------------------------------------------------------------------
     // The one-time link callout
@@ -406,6 +383,13 @@
         }
     }
 
+    function showInvite(open) {
+        if (!els.inviteBox) return;
+        els.inviteBox.hidden = !open;
+        if (els.inviteToggle) els.inviteToggle.setAttribute('aria-expanded', open ? 'true' : 'false');
+        if (open) els.inviteName.focus();
+    }
+
     async function invite(event) {
         event.preventDefault();
         if (state.busy) return;
@@ -429,6 +413,7 @@
             els.inviteEmail.value = '';
             els.inviteRole.value = 'member';
 
+            showInvite(false);
             showLink(result, name);
             showToast(result.mail_sent ? 'Invite sent to ' + email : 'User created - share the link below.');
             await load();
@@ -543,6 +528,13 @@
         els.linkInput = $('usersLinkInput');
 
         els.inviteForm.addEventListener('submit', invite);
+
+        // The invite form opens from the "+" in the page's head.
+        els.inviteBox = $('usersInvite');
+        els.inviteToggle = $('inviteToggleBtn');
+        if (els.inviteToggle && els.inviteBox) {
+            els.inviteToggle.addEventListener('click', () => showInvite(els.inviteBox.hidden));
+        }
 
         const copyBtn = $('usersLinkCopy');
         if (copyBtn) copyBtn.addEventListener('click', copyLink);

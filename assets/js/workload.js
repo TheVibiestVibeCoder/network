@@ -350,8 +350,8 @@
         const busy = state.busy.has(id);
         const title = escapeHtml(todo.title || '');
 
-        // Whose project, while both organisations are in view (scope.js).
-        const entityChip = todo.project_entity && window.CRMScope ? window.CRMScope.chip(todo.project_entity) : '';
+        // Home lists every to-do, whatever the view: the association's are marked (scope.js).
+        const entityChip = todo.project_entity && window.CRMScope ? window.CRMScope.mark(todo.project_entity) : '';
         const context = entityChip + [todo.project_name || todo.contact_name || '', entry.dueNote]
             .filter(Boolean).map(escapeHtml).join(' · ');
 

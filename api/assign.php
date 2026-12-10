@@ -315,7 +315,9 @@ function handleWorkload(string $who): void
          LEFT JOIN contacts c ON c.id = t.contact_id
          LEFT JOIN projects p ON p.id = t.project_id
          WHERE t.parent_todo_id IS NULL
-           AND (t.project_id IS NULL OR " . Rights::entitySql('p.entity') . ") AND ",
+           -- To-dos of every organisation the person may read, whatever the
+           -- view: on Home nothing assigned may go unseen.
+           AND (t.project_id IS NULL OR " . Rights::entitySql('p.entity', true) . ") AND ",
         't.assigned_to',
         $isUnassigned,
         $target['id'],
@@ -516,7 +518,7 @@ function handleSummary(): void
         $extra = '';
         if ($table === 'todos') {
             $extra = ' AND parent_todo_id IS NULL AND is_completed = 0'
-                . ' AND (project_id IS NULL OR project_id IN (SELECT id FROM projects WHERE ' . Rights::entitySql('entity') . '))';
+                . ' AND (project_id IS NULL OR project_id IN (SELECT id FROM projects WHERE ' . Rights::entitySql('entity', true) . '))';
         } elseif ($table === 'projects') {
             // Same rule as the workload list: only projects in an active stage.
             $extra = ' AND ' . Project::activeStageSql() . ' AND ' . Rights::entitySql('entity');

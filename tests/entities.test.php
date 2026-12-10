@@ -283,10 +283,22 @@ test('a contact\'s and a company\'s projects are only the ones in view', functio
     ok(is_array($list), 'the company list answers');
 });
 
-test('home: the workload lists only projects and to-dos in view', function () use ($as, $people) {
-    $work = $as['da']->get('/api/assign.php?action=workload&user=' . $people['reader'])['json']['data'] ?? null;
-    ok(is_array($work), 'the workload answers');
-    eq(array_column($work['todos'], 'title'), ['To-do da'], 'to-dos of the reader, as the da member sees them');
+test('home: to-dos of every organisation a person may read, whatever the view', function () use ($as, $people) {
+    $titles = function (Browser $b) use ($people): array {
+        $work = $b->get('/api/assign.php?action=workload&user=' . $people['reader'])['json']['data'] ?? null;
+        ok(is_array($work), 'the workload answers');
+        $t = array_column($work['todos'], 'title');
+        sort($t);
+        return $t;
+    };
+    eq($titles($as['da']), ['To-do da'], 'the da member sees only what they may read');
+    // Looking at the company only, the association's to-dos stay on Home: nothing goes unseen.
+    $as['reader']->view('dc');
+    eq($titles($as['reader']), ['To-do da', 'To-do dc'], 'the reader, with the company in view');
+    eq(array_column($as['reader']->get('/api/todos.php?status=all')['json']['data'], 'title') === ['To-do dc', 'Call them']
+        || !in_array('To-do da', array_column($as['reader']->get('/api/todos.php?status=all')['json']['data'], 'title'), true), true,
+        'while the To-dos page follows the view');
+    $as['reader']->view('both');
 });
 
 // =============================================================================

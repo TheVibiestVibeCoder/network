@@ -5085,6 +5085,71 @@
             : '';
     }
 
+    /**
+     * A project's sheet shows what the project has. A section with nothing
+     * in it yet (contacts, to-dos, appointments, documents, notes) stays out
+     * of the way while reading and is offered in one line at the end of the
+     * sheet instead; choosing it there brings it back, ready to add to.
+     * Editing and a new project show every section, as before.
+     */
+    let projectSectionWatch = null;
+
+    function syncProjectSections() {
+        const modal = elements.projectOverviewModal;
+        const bar = document.getElementById('projectAddBar');
+        if (!modal || !bar) return;
+
+        const sections = Array.from(modal.querySelectorAll('[data-empty-section]'));
+        const lists = sections.map(section => document.getElementById(section.getAttribute('data-empty-list')));
+
+        // The lists fill in their own time (documents, appointments): follow them.
+        if (!projectSectionWatch && window.MutationObserver) {
+            projectSectionWatch = new MutationObserver(syncProjectSections);
+            lists.forEach(list => { if (list) projectSectionWatch.observe(list, { childList: true }); });
+        }
+
+        const offers = [];
+        sections.forEach((section, i) => {
+            const list = lists[i];
+            const empty = !!list && Array.from(list.children).every(child => child.matches('.empty-hint, .tcal-linked-empty'));
+            const tucked = empty && !section.hasAttribute('data-shown');
+            section.classList.toggle('is-tucked', tucked);
+            // Only offered where something can be added (appointments need the right to).
+            const add = section.querySelector('.ov-add-btn');
+            if (tucked && !(add && add.hidden)) {
+                offers.push(`<button type="button" class="ov-add-btn" data-add-section="${escapeHtml(list.id)}">${escapeHtml(section.getAttribute('data-empty-section'))}</button>`);
+            }
+        });
+        const html = offers.join('');
+        if (bar.innerHTML !== html) bar.innerHTML = html;
+        bar.hidden = offers.length === 0;
+    }
+
+    /** A sheet opened afresh: every empty section tucked away again. */
+    function resetProjectSections() {
+        elements.projectOverviewModal.querySelectorAll('[data-empty-section][data-shown]')
+            .forEach(section => section.removeAttribute('data-shown'));
+        syncProjectSections();
+    }
+
+    function bindProjectSections() {
+        const bar = document.getElementById('projectAddBar');
+        if (!bar) return;
+        bar.addEventListener('click', event => {
+            const button = event.target.closest('[data-add-section]');
+            if (!button) return;
+            const list = document.getElementById(button.getAttribute('data-add-section'));
+            const section = list && list.closest('[data-empty-section]');
+            if (!section) return;
+            section.setAttribute('data-shown', '');
+            syncProjectSections();
+            section.scrollIntoView({ block: 'center', behavior: 'smooth' });
+            // Straight to adding: the section's own button does what it always did.
+            const add = section.querySelector('.ov-add-btn:not([hidden])');
+            if (add) add.click();
+        });
+    }
+
     function renderProjectOverview(project, contacts, tags, notes = [], todos = []) {
         elements.projectOverviewName.textContent = project.name;
         renderProjectEntity(project);
@@ -5156,6 +5221,8 @@
 
         // Render notes
         renderProjectNotesTimeline(notes);
+
+        resetProjectSections();
     }
 
     function renderProjectTags(tags) {
@@ -7215,6 +7282,7 @@
         }
 
         // Add project button
+        bindProjectSections();
         if (elements.addProjectBtn) {
             elements.addProjectBtn.addEventListener('click', openNewProject);
             // Nobody without the right to change projects gets to start one.
