@@ -31,6 +31,10 @@ require_once APP_ROOT . '/includes/ReviewQueue.php';
 require_once APP_ROOT . '/includes/McpService.php';
 
 register_shutdown_function(static function () use ($scratch): void {
+    foreach (glob($scratch . '/bookkeeping_pdfs/*') ?: [] as $file) {
+        @unlink($file);
+    }
+    @rmdir($scratch . '/bookkeeping_pdfs');
     foreach (glob($scratch . '/*') ?: [] as $file) {
         @unlink($file);
     }
@@ -121,6 +125,13 @@ $db->exec("INSERT INTO todos (id, title, project_id) VALUES (10, 'Bericht schrei
 $db->exec("INSERT INTO todos (id, title, contact_id, parent_todo_id) VALUES (11, 'Bericht schreiben', 1, 10)");
 $db->exec("INSERT INTO todos (id, title, contact_id) VALUES (12, 'Anrufen', 1)");
 $db->exec("INSERT INTO tags (id, name, color) VALUES (1, 'Presse', '#3b82f6')");
+
+// Bookkeeping, as api/bookkeeping.php creates it (before anything asks whether it exists).
+$db->exec("CREATE TABLE bookkeeping_pdfs (id INTEGER PRIMARY KEY AUTOINCREMENT, row_id INTEGER, original_name VARCHAR(255) NOT NULL,
+           stored_name VARCHAR(255) NOT NULL, file_size INTEGER NOT NULL DEFAULT 0, created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+           invoice_data TEXT, invoice_error TEXT, entity VARCHAR(8) NOT NULL DEFAULT 'dc')");
+ReviewQueue::ensureBookkeepingColumn();
+mkdir(DATA_DIR . '/bookkeeping_pdfs');
 
 // =============================================================================
 // 0. "org" is the organisation, "entity" stays the kind of record
@@ -504,6 +515,24 @@ test('accepting a proposed company clears its mark', function () {
     $id = (int) value("SELECT id FROM companies WHERE name = 'Muster Verlag'");
     ReviewQueue::accept((int) ReviewQueue::pendingCreateFor('company', $id)['id']);
     eq(value("SELECT review_status FROM companies WHERE id = :id", ['id' => $id]), null, 'accepted');
+});
+
+// =============================================================================
+// Invoice uploads into one organisation's drop zone
+// =============================================================================
+
+test('bookkeeping.upload_pdf lands in the drop zone of the org named, else the company\'s', function () {
+    $pdf = base64_encode("%PDF-1.4\n1 0 obj << /Type /Catalog >> endobj\ntrailer << /Root 1 0 R >>\n%%EOF\n");
+
+    $r = mcp('bookkeeping.upload_pdf', ['filename' => 'verein.pdf', 'content_base64' => $pdf, 'org' => 'da']);
+    eq($r['org'], 'da', 'answer');
+    ok(str_contains($r['message'], 'Disinfo Awareness'), 'message names it');
+    eq(value("SELECT entity FROM bookkeeping_pdfs WHERE id = :id", ['id' => $r['pdf_id']]), 'da', 'stored for da');
+    eq(array_column(mcp('bookkeeping.pool', ['org' => 'da'])['pdfs'], 'original_name'), ['verein.pdf'], 'in da\'s pool');
+    eq(mcp('bookkeeping.pool', ['org' => 'dc'])['pdfs'], [], 'not in dc\'s');
+
+    $r = mcp('bookkeeping.upload_pdf', ['filename' => 'firma.pdf', 'content_base64' => $pdf]);
+    eq(value("SELECT entity FROM bookkeeping_pdfs WHERE id = :id", ['id' => $r['pdf_id']]), 'dc', 'without org: dc');
 });
 
 // =============================================================================

@@ -1877,16 +1877,18 @@ final class McpService
         }
 
         $comment = $this->comment($p);
+        // Whose drop zone: the organisation named ("org", from the upload
+        // link), else the company's.
+        $org = Rights::moneyEntity() ?? Rights::DEFAULT_ENTITY;
 
         try {
-            $result = Database::transactional(function (PDO $db) use ($name, $storedName, $bytes, $comment) {
+            $result = Database::transactional(function (PDO $db) use ($name, $storedName, $bytes, $comment, $org) {
                 // Into the pool only. Filing it on its row is a person's job
                 // (dragging it there also accepts the upload).
                 $db->prepare("
                     INSERT INTO bookkeeping_pdfs (row_id, original_name, stored_name, file_size, review_status, entity)
                     VALUES (NULL, :name, :stored, :size, 'pending', :entity)
-                ")->execute(['name' => $name, 'stored' => $storedName, 'size' => strlen($bytes),
-                             'entity' => Rights::moneyEntity() ?? Rights::DEFAULT_ENTITY]);
+                ")->execute(['name' => $name, 'stored' => $storedName, 'size' => strlen($bytes), 'entity' => $org]);
                 $pdfId = (int) $db->lastInsertId();
 
                 $reviewId = ReviewQueue::add('create', 'bookkeeping_pdf', $pdfId, $name, ['name' => $name, 'size' => strlen($bytes)], null, $comment);
@@ -1902,8 +1904,9 @@ final class McpService
             'status' => 'proposed',
             'pdf_id' => $result['pdf_id'],
             'review_id' => $result['review_id'],
-            'message' => 'The PDF is in the bookkeeping drop zone, marked as coming from ' . MCP_ACTOR_NAME
-                . '. The user files it on its bank entry and accepts it there.',
+            'org' => $org,
+            'message' => 'The PDF is in the bookkeeping drop zone of ' . Rights::ENTITIES[$org]['name'] . ', marked as coming from '
+                . MCP_ACTOR_NAME . '. The user files it on its bank entry and accepts it there.',
         ];
     }
 
