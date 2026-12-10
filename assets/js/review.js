@@ -47,7 +47,7 @@
         budget_min: 'Budget from', budget_max: 'Budget to', success_chance: 'Chance (%)',
         title: 'Title', due_date: 'Due', priority: 'Priority', is_completed: 'Done', content: 'Text',
         payments: 'Expected payments', product: 'Product', companies: 'Companies',
-        vat_id: 'VAT ID', sector: 'Sector'
+        vat_id: 'VAT ID', sector: 'Sector', entity: 'Organisation'
     };
 
     // A field as it reads in "Change to stage".
@@ -58,13 +58,13 @@
         budget_min: 'budget', budget_max: 'budget', success_chance: 'chance',
         title: 'title', due_date: 'due date', priority: 'priority', is_completed: 'status', content: 'text',
         payments: 'payments', product: 'product', companies: 'companies',
-        vat_id: 'VAT ID', sector: 'sector'
+        vat_id: 'VAT ID', sector: 'sector', entity: 'organisation'
     };
 
     // What can be edited before accepting, per proposed record type.
     const EDITABLE = {
         contact: ['name', 'company', 'email', 'phone', 'location', 'website', 'address', 'note'],
-        project: ['name', 'company', 'stage', 'start_date', 'estimated_completion', 'budget_min', 'budget_max', 'success_chance', 'description'],
+        project: ['name', 'entity', 'company', 'product', 'stage', 'start_date', 'estimated_completion', 'budget_min', 'budget_max', 'success_chance', 'description'],
         todo: ['title', 'due_date', 'priority', 'description'],
         contact_note: ['content'],
         project_note: ['content'],
@@ -253,6 +253,7 @@
         if (isEmpty(value)) return '—';
         if (field === 'priority') return String(value).charAt(0).toUpperCase() + String(value).slice(1);
         if (DATE_FIELDS.includes(field)) return formatDay(value);
+        if (field === 'entity') return orgName(value);
         if ((field === 'budget_min' || field === 'budget_max') && !isNaN(Number(value))) return window.CRMFormat.amount(Number(value));
         if (field === 'success_chance' && !isNaN(Number(value))) return Number(value) + ' %';
         return String(value);
@@ -275,6 +276,12 @@
     function excerpt(text, length = 140) {
         const flat = String(text || '').replace(/\s+/g, ' ').trim();
         return flat.length > length ? flat.slice(0, length - 1) + '…' : flat;
+    }
+
+    /** Whose project: 'Disinfo Consulting' for 'dc'. */
+    function orgName(key) {
+        if (isEmpty(key)) return '';
+        return window.CRMScope ? (window.CRMScope.name(key) || String(key)) : String(key);
     }
 
     function budgetText(r) {
@@ -360,7 +367,7 @@
             case 'create':
                 switch (item.entity_type) {
                     case 'contact': return joinParts([s.company, s.email, s.phone, s.location]);
-                    case 'project': return joinParts([s.company, s.stage, budgetText(s)]);
+                    case 'project': return joinParts([s.product, s.company, s.stage, budgetText(s)]);
                     case 'company': return joinParts([s.sector, s.website, s.vat_id]);
                     case 'todo': return joinParts([
                         r.contact_name ? 'For ' + r.contact_name : project,
@@ -448,6 +455,10 @@
         }
         if (item.kind === 'assign') {
             return valuePair(previous.assigned_to_name || 'Nobody', p.assigned_to_name || 'Nobody');
+        }
+        // A new project of the association carries its DA mark, as in the project list.
+        if (item.kind === 'create' && item.entity_type === 'project' && window.CRMScope) {
+            return window.CRMScope.mark(source(item).entity) + escapeHtml(summaryFor(item, scope));
         }
         return escapeHtml(summaryFor(item, scope));
     }
@@ -725,10 +736,11 @@
                 }
                 if (item.entity_type === 'project') {
                     return section('Details', facts([
+                        ['Organisation', orgName(s.entity)], ['Product', s.product], ['Company', s.company],
                         ['Stage', s.stage], ['Start', isEmpty(s.start_date) ? '' : formatDay(s.start_date)],
                         ['Planned finish', isEmpty(s.estimated_completion) ? '' : formatDay(s.estimated_completion)],
                         ['Budget', budgetText(s)], ['Chance', isEmpty(s.success_chance) ? '' : s.success_chance + ' %'],
-                        ['Product', s.product], ['Company', s.company], ['Description', s.description, true]
+                        ['Description', s.description, true]
                     ], 3));
                 }
                 if (item.entity_type === 'todo') {
@@ -842,6 +854,14 @@
 
         if (field === 'stage') {
             control = `<select id="${id}" class="form-select ov-field" data-field="stage">${STAGES.map(s => `<option value="${s}"${s === v ? ' selected' : ''}>${s}</option>`).join('')}</select>`;
+        } else if (field === 'product') {
+            const names = window.CRMProducts ? window.CRMProducts.names() : [];
+            const options = ['', ...names, ...(v && !names.includes(v) ? [v] : [])];
+            control = `<select id="${id}" class="form-select ov-field" data-field="product">${options.map(o => `<option value="${escapeHtml(o)}"${o === v ? ' selected' : ''}>${escapeHtml(o || 'No product')}</option>`).join('')}</select>`;
+        } else if (field === 'entity') {
+            // The organisations this person may move a project into, and the one it is in.
+            const orgs = (window.CRMScope ? window.CRMScope.entities : []).filter(e => e.write || e.key === v);
+            control = `<select id="${id}" class="form-select ov-field" data-field="entity">${orgs.map(e => `<option value="${escapeHtml(e.key)}"${e.key === v ? ' selected' : ''}${e.write ? '' : ' disabled'}>${escapeHtml(e.name)}</option>`).join('')}</select>`;
         } else if (field === 'priority') {
             control = `<select id="${id}" class="form-select ov-field" data-field="priority">${PRIORITIES.map(s => `<option value="${s}"${s === v ? ' selected' : ''}>${s ? s.charAt(0).toUpperCase() + s.slice(1) : 'No priority'}</option>`).join('')}</select>`;
         } else if (field === 'is_completed') {
@@ -1300,6 +1320,8 @@
         // The same for the product and the companies (names, found or created
         // by the endpoint): left out, the endpoint keeps them.
         if (Object.prototype.hasOwnProperty.call(values, 'product')) json.product = values.product;
+        // Whose project: only when it is chosen in the form; the endpoint keeps it otherwise.
+        if (!isEmpty(values.entity)) json.entity = values.entity;
         if (Array.isArray(values.companies)) json.companies = values.companies;
         await request(`api/projects.php?id=${id}`, { method: 'PUT', json });
     }

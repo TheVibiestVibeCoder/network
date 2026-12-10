@@ -456,6 +456,12 @@
     white-space: nowrap;
 }
 
+/* A new project of the association: its DA mark before the line. */
+.review-row-summary-text .entity-chip {
+    margin-right: 6px;
+    vertical-align: 1px;
+}
+
 /* A change: what was there, struck through and muted, then what Claude
    proposes. With several fields, each is named first. */
 .review-pair {
