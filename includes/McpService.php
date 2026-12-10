@@ -156,14 +156,16 @@ final class McpService
         [$method, $writes] = self::ACTIONS[$action];
 
         // The CRM holds two organisations' work (Rights::ENTITIES). A request
-        // may name one ("entity": "dc" / "da") to see only its projects and
-        // its money; without one, lists show both and money is the company's.
-        if (array_key_exists('entity', $params) && $params['entity'] !== null && $params['entity'] !== '') {
-            $entity = Rights::normalizeEntity($params['entity']);
-            if ($entity === null) {
-                throw new McpError('entity must be one of: ' . implode(', ', array_keys(Rights::ENTITIES)) . '.', 422);
+        // may name one ("org": "dc" / "da") to see only its projects and its
+        // money; without one, lists show both and money is the company's.
+        // Not "entity": several actions use that for the kind of record
+        // (records.assign, records.delete, tags.apply, tags.remove).
+        if (array_key_exists('org', $params) && $params['org'] !== null && $params['org'] !== '') {
+            $org = Rights::normalizeEntity($params['org']);
+            if ($org === null) {
+                throw new McpError('org must be one of: ' . implode(', ', array_keys(Rights::ENTITIES)) . '.', 422);
             }
-            Rights::setView($entity);
+            Rights::setView($org);
         }
 
         if ($writes) {
@@ -203,8 +205,11 @@ final class McpService
                 . MCP_ACTOR_NAME . ' and only becomes permanent when a person accepts it.',
             'project_stages' => self::STAGES,
             // Whose work the CRM holds: every project belongs to one of these.
-            // Pass "entity" to a list or money action to see only that one's.
-            'entities' => array_map(fn($key, $info) => ['key' => $key, 'name' => $info['name']],
+            // Pass "org" to a list or money action to see only that one's.
+            'organisations_note' => 'Every project belongs to one organisation. Pass "org" (the key) to a list or money '
+                . 'action to see only its projects and money, and to projects.create to say whose project it is (default '
+                . Rights::DEFAULT_ENTITY . ').',
+            'organisations' => array_map(fn($key, $info) => ['key' => $key, 'name' => $info['name']],
                 array_keys(Rights::ENTITIES), array_values(Rights::ENTITIES)),
             // What a project is about: one of these, or none.
             'project_products' => Project::productNames(),
@@ -1122,8 +1127,9 @@ final class McpService
     private function projectsCreate(array $p): array
     {
         $data = $this->projectInput($p, null);
-        // Whose project: the company's unless the association is named.
-        $data['entity'] = Rights::normalizeEntity($p['entity'] ?? null) ?? Rights::DEFAULT_ENTITY;
+        // Whose project: the company's unless the association is named
+        // (checked in handle()). The column is still called entity.
+        $data['entity'] = Rights::normalizeEntity($p['org'] ?? null) ?? Rights::DEFAULT_ENTITY;
         $comment = $this->comment($p);
 
         $result = Database::transactional(function (PDO $db) use ($data, $comment) {
