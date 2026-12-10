@@ -16583,3 +16583,17 @@ button.scope-rail:hover { background: var(--c-tint-3); }
     height: 11px;
     color: var(--c-claude);
 }
+
+/* The marks under a project's name - product or stage, "DA", Claude's chip -
+   are one row of the same height, whatever each one's own type size. */
+#projectsView :is(.project-card-sub, .project-row-main) :is(.title-tag, .entity-chip, .claude-chip) {
+    display: inline-flex;
+    align-items: center;
+    box-sizing: border-box;
+    height: 18px;
+    min-height: 0;
+    padding-top: 0;
+    padding-bottom: 0;
+    line-height: 1;
+    vertical-align: middle;
+}
