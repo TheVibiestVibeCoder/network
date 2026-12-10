@@ -521,6 +521,8 @@
                 lastsTone = 'is-pos';
             }
         }
+        // What is left once the VAT still open is paid (or has come back).
+        const afterVat = b && !noVat() && Math.abs(k.vatOwed || 0) >= 0.005 ? b.amount - k.vatOwed : null;
         const low = k.lowest;
         const lowTone = !low ? '' : low.amount < 0 ? 'is-neg' : (k.belowBuffer ? 'is-warn' : '');
 
@@ -528,7 +530,9 @@
             <article class="fin-kpi fin-kpi--liquidity${state.folds.liquidity ? ' is-open' : ''}">
                 <span class="fin-kpi-label">Liquidity</span>
                 <span class="fin-kpi-value${b && b.amount < 0 ? ' is-neg' : ''}">${b ? esc(money(b.amount)) : '—'}</span>
-                <span class="fin-kpi-sub" title="${esc(balanceNote())}">${b ? 'Bank balance today' : 'Enter today’s balance to plan from it'}</span>
+                <span class="fin-kpi-sub" title="${esc(balanceNote())}">${!b ? 'Enter today’s balance to plan from it' : afterVat !== null
+                    ? `<strong>${esc(money(afterVat))}</strong> after VAT ${k.vatOwed < 0 ? 'back' : 'owed'}`
+                    : 'Bank balance today'}</span>
                 ${!state.folds.liquidity ? vatOverduePill() : ''}
                 ${state.folds.liquidity ? tiles([
                     // Not for an organisation that settles no VAT.
@@ -719,7 +723,6 @@
             <article class="fin-kpi fin-kpi--year${open ? ' is-open' : ''}">
                 <span class="fin-kpi-label">Net result YTD</span>
                 <span class="fin-kpi-value ${tone(y.actual)}">${esc(signed(y.actual))}</span>
-                <span class="fin-kpi-sub">Jan 1 – ${esc(dayName(todayIso()))}</span>
                 ${open ? tiles([
                     { label: `Projected ${y.year}`, scenario: true, value: signed(y.projected), valueCls: tone(y.projected), tone: tone(y.projected),
                         sub: 'at year end', title: 'Where the year ends: the result so far plus what the plan nets until December' },
