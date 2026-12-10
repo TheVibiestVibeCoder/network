@@ -14822,8 +14822,8 @@ textarea.form-input:focus,
 .ins-mix-t { text-align: right; font-size: var(--t-sm); color: var(--c-ink-3); font-variant-numeric: tabular-nums; }
 .ins-mix-bar { display: flex; gap: 2px; height: 28px; }
 .ins-mseg { flex: 0 1 0; min-width: 6px; height: 28px; display: flex; align-items: center; padding-left: 8px; overflow: hidden; border-radius: 4px; font-size: var(--t-xs); font-weight: 600; white-space: nowrap; }
-/* A share too small for its figure: a narrow stripe, squarer. */
-.ins-mseg.is-thin { padding-left: 0; border-radius: 2px; }
+/* A share too small for its figure: a narrow stripe, the same corners as the rest. */
+.ins-mseg.is-thin { padding-left: 0; }
 .ins-mseg.is-light { color: #FFFFFF; }
 .ins-mseg.is-dark { color: #1C3258; }
 
