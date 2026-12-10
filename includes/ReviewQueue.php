@@ -817,7 +817,7 @@ final class ReviewQueue
                 break;
             case 'project':
                 // payments: so a proposal for them can tell when they changed since.
-                $sql = "SELECT id, name, company, stage, entity, description, start_date, estimated_completion,
+                $sql = "SELECT id, name, company, stage, product, entity, description, start_date, estimated_completion,
                                budget_min, budget_max, success_chance, payments, review_status, assigned_to, assigned_to_name, updated_at
                         FROM projects WHERE id = :id";
                 break;

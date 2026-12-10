@@ -45,7 +45,7 @@
         start_date: 'Start', estimated_completion: 'End', stage: 'Stage',
         budget_min: 'Budget from', budget_max: 'Budget to', success_chance: 'Chance (%)',
         title: 'Title', due_date: 'Due', priority: 'Priority', is_completed: 'Done', content: 'Text',
-        payments: 'Expected payments'
+        payments: 'Expected payments', product: 'Product'
     };
 
     // A field as it reads in "Change to stage".
@@ -55,7 +55,7 @@
         start_date: 'start', estimated_completion: 'end', stage: 'stage',
         budget_min: 'budget', budget_max: 'budget', success_chance: 'chance',
         title: 'title', due_date: 'due date', priority: 'priority', is_completed: 'status', content: 'text',
-        payments: 'payments'
+        payments: 'payments', product: 'product'
     };
 
     // What can be edited before accepting, per proposed record type.
@@ -705,7 +705,7 @@
                         ['Stage', s.stage], ['Start', isEmpty(s.start_date) ? '' : formatDay(s.start_date)],
                         ['Planned finish', isEmpty(s.estimated_completion) ? '' : formatDay(s.estimated_completion)],
                         ['Budget', budgetText(s)], ['Chance', isEmpty(s.success_chance) ? '' : s.success_chance + ' %'],
-                        ['Company', s.company], ['Description', s.description, true]
+                        ['Product', s.product], ['Company', s.company], ['Description', s.description, true]
                     ], 3));
                 }
                 if (item.entity_type === 'todo') {
@@ -1266,6 +1266,8 @@
         };
         // Payments are only sent when they change: the endpoint keeps them otherwise.
         if (withPayments) json.payments = paymentList(values.payments);
+        // The same for the product: left out, the endpoint keeps it.
+        if (Object.prototype.hasOwnProperty.call(values, 'product')) json.product = values.product;
         await request(`api/projects.php?id=${id}`, { method: 'PUT', json });
     }
 

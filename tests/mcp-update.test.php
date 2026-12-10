@@ -293,6 +293,27 @@ test('todos.list by assignee: a team member, or "unassigned"', function () {
 });
 
 // =============================================================================
+// 2a. Product
+// =============================================================================
+
+test('projects.create with a product (any case), search by it; an unknown one is refused with the list', function () {
+    $r = mcp('projects.create', ['name' => 'Briefing Ministerium', 'description' => 'Ein Risk Briefing', 'product' => 'risk briefing']);
+    eq(value("SELECT product FROM projects WHERE id = :id", ['id' => $r['project_id']]), 'Risk Briefing', 'stored as the CRM writes it');
+    eq(array_column(mcp('projects.search', ['product' => 'Risk Briefing'])['projects'], 'name'), ['Briefing Ministerium'], 'search');
+    $msg = refused('projects.create', ['name' => 'X', 'description' => 'Y', 'product' => 'Zauberei']);
+    ok(str_contains($msg, 'product must be one of') && str_contains($msg, 'Workshop'), 'refused: ' . $msg);
+});
+
+test('projects.update proposes a product change; the review screen sees the product', function () {
+    $r = mcp('projects.update', ['project_id' => 1, 'changes' => ['product' => 'SHIELD']]);
+    $item = review($r['review_id']);
+    eq([$item['kind'], $item['payload']], ['update', ['product' => 'SHIELD']], 'proposal');
+    eq(value("SELECT product FROM projects WHERE id = 1"), null, 'not written');
+    eq(array_key_exists('product', ReviewQueue::listItems('pending', 500, 'project', 1)[0]['record']), true, 'snapshot');
+    ReviewQueue::withdraw($r['review_id']);
+});
+
+// =============================================================================
 
 $failed = 0;
 foreach ($results as [$name, $passed, $message]) {
