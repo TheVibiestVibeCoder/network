@@ -601,8 +601,8 @@
 
     /**
      * Shares of a whole as a ring, the parts listed beside it: the biggest
-     * in their own colour, the rest folded into one grey part whose members
-     * are listed below it. slices: [{ name, net, share, nameHtml, after }].
+     * in their own colour, the rest folded into one grey part - who is in it
+     * is shown when it is clicked. slices: [{ name, net, share, nameHtml, after }].
      */
     const SLICES = ['var(--ins-c1)', 'var(--ins-c2)', 'var(--ins-c3)', 'var(--ins-c4)'];
 
@@ -614,8 +614,7 @@
             <span class="ins-sl-v">${esc(money(x.net))}<small>${pct(x.share)}</small></span>
             ${x.after ? `<span class="ins-sl-a">${x.after}</span>` : ''}
         </li>`;
-        const members = rest && rest.items ? `<li class="ins-sl-more">${rest.items.slice(0, 6).map(m => `<span>${m.nameHtml || esc(m.name)} <small>${esc(money(m.net))}</small></span>`).join('')}${rest.items.length > 6 ? `<span>and ${rest.items.length - 6} more</span>` : ''}</li>` : '';
-        return `<div class="ins-byp is-share">${ring}<ul class="ins-slist">${slices.map(x => row(x)).join('')}${rest ? row(rest, ' is-rest') + members : ''}${extra ? row(extra, ' is-none') : ''}</ul></div>`;
+        return `<div class="ins-byp is-share">${ring}<ul class="ins-slist">${slices.map(x => row(x)).join('')}${rest ? row(rest, ' is-rest') : ''}${extra ? row(extra, ' is-none') : ''}</ul></div>`;
     }
 
     const companyName = (name, companyId) => (companyId
@@ -641,8 +640,8 @@
             name: others.length === 1 ? others[0].name : plural(others.length, 'other', 'others'),
             nameHtml: others.length === 1 ? companyName(others[0].name, others[0].companyId) : null,
             net: restNet, share: restNet / whole, color: 'var(--ins-rest)',
-            drill: others.length === 1 ? ofCustomer(others[0]) : { title: plural(others.length, 'other customer', 'other customers'), sections: [{ q: { what: 'invoices', range: pr, customers: others.map(x => x.key) } }] },
-            items: others.length > 1 ? others.map(x => ({ name: x.name, net: x.net, nameHtml: companyName(x.name, x.companyId) })) : null
+            // Clicked: each of them with what they brought in - nothing more.
+            drill: others.length === 1 ? ofCustomer(others[0]) : { title: plural(others.length, 'other customer', 'other customers'), sections: [{ q: { what: 'customers', range: pr, customers: others.map(x => x.key), plain: true } }] }
         } : null;
         return card('ins-span-6', head('Revenue by customer', sub),
             shareRing(slices, rest, `<b>${esc(money(whole))}</b><small>${plural(paying.length, 'customer', 'customers')}</small>`));
@@ -759,8 +758,9 @@
         const others = s.rows.slice(slices.length);
         const restNet = others.reduce((t, x) => t + x.net, 0);
         const rest = others.length === 1 ? slice(others[0], 'var(--ins-rest)')
-            : others.length ? { name: plural(others.length, 'other sector', 'other sectors'), net: restNet, share: restNet / s.total, color: 'var(--ins-rest)', items: others,
-                drill: { title: plural(others.length, 'other sector', 'other sectors'), sections: [{ q: { what: 'invoices', range: pr, sectors: others.map(x => x.name) } }] } } : null;
+            : others.length ? { name: plural(others.length, 'other sector', 'other sectors'), net: restNet, share: restNet / s.total, color: 'var(--ins-rest)',
+                // Clicked: each sector with what it brought in, as the customers' rest shows them.
+                drill: { title: plural(others.length, 'other sector', 'other sectors'), sections: [{ list: others.map(x => ({ name: x.name, net: x.net })), noun: ['sector', 'sectors'] }] } } : null;
         const none = s.none ? Object.assign({}, s.none, { color: NONE_TONE, drill: ofSector(s.none) }) : null;
         return card('ins-span-6', head('By sector', vs ? `Change on ${vs}` : ''),
             shareRing(slices, rest, `<b>${esc(money(s.total))}</b><small>${plural(s.rows.length, 'sector', 'sectors')}</small>`, none),
@@ -789,6 +789,7 @@
         const n = r.items.length;
         if (r.what === 'invoices') return plural(n, 'invoice', 'invoices') + (n ? ', ' + money(r.total) : '');
         if (r.what === 'deals') return plural(n, 'project', 'projects') + (r.total ? ', ' + money(r.total) : '');
+        if (r.what === 'list') return plural(n, r.noun[0], r.noun[1]) + (n ? ', ' + money(r.total) : '');
         return plural(n, 'customer', 'customers') + (n ? ', ' + money(r.total) : '');
     }
 
@@ -814,9 +815,10 @@
             side = `<span class="ins-pop-st ${cls}">${esc(word)}</span>`;
         } else {
             open = x.companyId ? ` data-company="${x.companyId}"` : '';
-            main = esc(x.name) + (x.isNew ? '<span class="ins-chip">New</span>' : '');
+            // Customers, or a ring's rest as a list. plain: only who and how much.
+            main = esc(x.name) + (x.isNew && !r.plain ? '<span class="ins-chip">New</span>' : '');
             value = esc(money(x.net));
-            side = x.share !== null ? esc(pct(x.share)) : '';
+            side = x.share !== null && !r.plain ? esc(pct(x.share)) : '';
         }
         const inner = `<span class="ins-pop-main"><span class="ins-pop-n">${main}</span>${below ? `<small>${below}</small>` : ''}</span>
             <span class="ins-pop-v">${value}${side ? `<small>${side}</small>` : ''}</span>`;
@@ -826,7 +828,14 @@
     }
 
     function drillHtml(desc) {
-        const sections = desc.sections.map(sec => ({ label: sec.label, r: IC.drill(state.data, sec.q) }));
+        // A section is asked of InsightsCalc, or - the rest of a ring - given as
+        // its list of names and amounts, shown plain like the customers' rest.
+        const sections = desc.sections.map(sec => ({
+            label: sec.label,
+            r: sec.list
+                ? { what: 'list', items: sec.list, total: sec.list.reduce((t, x) => t + x.net, 0), noun: sec.noun, plain: true }
+                : Object.assign(IC.drill(state.data, sec.q), { plain: !!sec.q.plain })
+        }));
         const many = sections.length > 1;
         const shown = many ? sections.filter(x => x.r.items.length) : sections;
         const sub = desc.sub || (many ? '' : drillSummary(sections[0].r));

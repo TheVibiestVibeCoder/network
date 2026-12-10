@@ -324,6 +324,10 @@
         const custs = IC.drill(data, { what: 'customers', range: y26, which: 'again', prev: { start: '2025-01-01', end: '2025-11-23' } });
         eq(custs.items.map(c => c.name), ['Beta', 'Alpha GmbH'], 'customers who bought again');
         eq(IC.drill(data, { what: 'customers', range: y26, which: 'new' }).items.map(c => [c.name, c.isNew]), [['Gamma AG', true], ['Somebody', true]], 'new customers');
+        const keys = custs.items.map(c => c.key);
+        const only = IC.drill(data, { what: 'customers', range: y26, customers: [keys[1]] });
+        eq(only.items.map(c => c.name), ['Alpha GmbH'], 'only the customers asked for (a ring\'s rest)');
+        eq(only.total, custs.items[1].net, 'their total');
     });
 
     // ------------------------------------------------------------------
