@@ -442,6 +442,71 @@ test('records.delete on a project carries an archive reason; only known reasons,
 });
 
 // =============================================================================
+// 3. Companies as proposals
+// =============================================================================
+
+test('companies.create: a pending company with its details; a name that exists is refused', function () {
+    $r = mcp('companies.create', ['name' => '  Muster  Verlag ', 'website' => 'muster.at', 'sector' => 'Media', 'vat_id' => 'ATU123', 'reason' => 'aus der Mail']);
+    $c = row("SELECT name, website, sector, vat_id, review_status FROM companies WHERE id = :id", ['id' => $r['company_id']]);
+    eq($c, ['name' => 'Muster Verlag', 'website' => 'muster.at', 'sector' => 'Media', 'vat_id' => 'ATU123', 'review_status' => 'pending'], 'stored');
+    $item = review($r['review_id']);
+    eq([$item['kind'], $item['entity_type'], $item['payload']['sector']], ['create', 'company', 'Media'], 'proposal');
+    eq(ReviewQueue::listItems('pending', 500, 'company', $r['company_id'])[0]['record']['website'], 'muster.at', 'review snapshot');
+    eq(mcp('companies.get', ['name' => 'muster verlag'])['review_status'], 'pending', 'get shows it pending');
+    eq(mcp('companies.get', ['name' => 'Muster Verlag'])['sector'], 'Media', 'get shows the sector');
+    ok(str_contains(refused('companies.create', ['name' => 'muster verlag']), 'already a company'), 'duplicate');
+    ok(str_contains(refused('companies.create', ['website' => 'x.at']), 'name is required'), 'name');
+});
+
+test('rejecting a proposed company removes it and lets go of contacts that point to it', function () {
+    $r = mcp('companies.create', ['name' => 'Wegwerf AG']);
+    $db = Database::getInstance();
+    // Claude writes the name into a contact it proposes: still pending.
+    $c = mcp('contacts.create', ['name' => 'Wera Wegwerf', 'company' => 'Wegwerf AG']);
+    eq(value("SELECT review_status FROM companies WHERE id = :id", ['id' => $r['company_id']]), 'pending', 'Claude using it does not accept it');
+    ReviewQueue::reject($r['review_id']);
+    eq((int) value("SELECT COUNT(*) FROM companies WHERE id = :id", ['id' => $r['company_id']]), 0, 'gone');
+    eq(value("SELECT company_id FROM contacts WHERE id = :id", ['id' => $c['contact_id']]), null, 'contact let go');
+    eq(value("SELECT company FROM contacts WHERE id = :id", ['id' => $c['contact_id']]), 'Wegwerf AG', 'its text stays');
+});
+
+test('a person writing a proposed company into a record accepts it', function () {
+    $r = mcp('companies.create', ['name' => 'Gebraucht GmbH']);
+    Auth::actAs(2, 'Livio Zalozieckyj');
+    Company::findOrCreate(Database::getInstance(), 'gebraucht gmbh');
+    Auth::actAs(null, MCP_ACTOR_NAME);
+    eq(value("SELECT review_status FROM companies WHERE id = :id", ['id' => $r['company_id']]), null, 'settled');
+    ReviewQueue::listItems('pending', 1); // the queue closes what was settled elsewhere when it is read
+    eq(review($r['review_id'])['status'], 'accepted', 'proposal closed as accepted');
+});
+
+test('companies.update: one proposal per field, refused names; on a pending company directly', function () {
+    $db = Database::getInstance();
+    $acme = Company::idByName($db, 'ACME');
+    $r = mcp('companies.update', ['company_id' => $acme, 'changes' => ['sector' => 'Energy', 'website' => 'acme.example']]);
+    eq(count($r['review_ids']), 2, 'two proposals');
+    $first = review($r['review_ids'][0]);
+    eq([$first['kind'], $first['entity_type']], ['update', 'company'], 'kind');
+    eq(value("SELECT sector FROM companies WHERE id = :id", ['id' => $acme]), null, 'not written');
+    foreach ($r['review_ids'] as $id) {
+        ReviewQueue::withdraw($id);
+    }
+    ok(str_contains(refused('companies.update', ['company_id' => $acme, 'changes' => ['name' => 'Muster Verlag']]), 'already a company'), 'name taken');
+    ok(str_contains(refused('companies.update', ['company_id' => $acme, 'changes' => ['name' => '']]), 'cannot lose its name'), 'no name');
+    ok(str_contains(refused('companies.update', ['company_id' => $acme, 'changes' => ['phone' => '1']]), 'Unknown company field'), 'unknown field');
+
+    $pending = (int) value("SELECT id FROM companies WHERE name = 'Muster Verlag'");
+    eq(mcp('companies.update', ['company_id' => $pending, 'changes' => ['sector' => 'Publishing']])['status'], 'updated_pending_record', 'direct');
+    eq(value("SELECT sector FROM companies WHERE id = :id", ['id' => $pending]), 'Publishing', 'written');
+});
+
+test('accepting a proposed company clears its mark', function () {
+    $id = (int) value("SELECT id FROM companies WHERE name = 'Muster Verlag'");
+    ReviewQueue::accept((int) ReviewQueue::pendingCreateFor('company', $id)['id']);
+    eq(value("SELECT review_status FROM companies WHERE id = :id", ['id' => $id]), null, 'accepted');
+});
+
+// =============================================================================
 
 $failed = 0;
 foreach ($results as [$name, $passed, $message]) {

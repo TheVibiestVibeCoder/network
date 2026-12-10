@@ -48,15 +48,27 @@ class Company
             throw new InvalidArgumentException('A company needs a name');
         }
         $id = self::idByName($db, $name);
+        $actor = Auth::actor();
         if ($id !== null) {
+            // A company Claude proposed that a person now writes into a record
+            // is in use: it counts as accepted (the review queue sees that).
+            if (!self::isClaude($actor)) {
+                $db->prepare("UPDATE companies SET review_status = NULL WHERE id = :id AND review_status = 'pending'")
+                    ->execute(['id' => $id]);
+            }
             return $id;
         }
-        $actor = Auth::actor();
         $db->prepare("
             INSERT INTO companies (name, created_by, created_by_name, updated_by, updated_by_name)
             VALUES (:name, :a, :an, :a2, :an2)
         ")->execute(['name' => $name, 'a' => $actor['id'], 'an' => $actor['name'], 'a2' => $actor['id'], 'an2' => $actor['name']]);
         return (int) $db->lastInsertId();
+    }
+
+    /** Whether the one acting is Claude's connector (api/mcp.php acts as MCP_ACTOR_NAME without an account). */
+    private static function isClaude(array $actor): bool
+    {
+        return ($actor['id'] ?? null) === null && defined('MCP_ACTOR_NAME') && ($actor['name'] ?? null) === MCP_ACTOR_NAME;
     }
 
     public static function idByName(PDO $db, string $name): ?int
@@ -182,7 +194,7 @@ class Company
     public static function all(PDO $db): array
     {
         $rows = $db->query("
-            SELECT c.id, c.name, c.website, c.address, c.vat_id, c.sector, c.invoice_name, c.latitude, c.longitude,
+            SELECT c.id, c.name, c.website, c.address, c.vat_id, c.sector, c.invoice_name, c.latitude, c.longitude, c.review_status,
                 (SELECT COUNT(*) FROM contacts k WHERE k.company_id = c.id) AS contacts,
                 (SELECT MAX(n.created_at) FROM notes n JOIN contacts k ON k.id = n.contact_id WHERE k.company_id = c.id) AS last_contact_note,
                 (SELECT MAX(pn.created_at) FROM project_notes pn JOIN project_companies pc ON pc.project_id = pn.project_id

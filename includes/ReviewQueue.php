@@ -8,7 +8,7 @@
  * There are two shapes of proposal:
  *
  *   - A NEW record (contact, project, to-do, note, invoice PDF, project
- *     document) is written to its ordinary table straight away, with
+ *     document, company) is written to its ordinary table straight away, with
  *     review_status = 'pending'. That
  *     way it shows up where people already look - in the lists, the detail
  *     views, the bookkeeping pool - clearly marked, editable with the normal
@@ -87,6 +87,7 @@ final class ReviewQueue
         'project_note' => 'project_notes',
         'bookkeeping_pdf' => 'bookkeeping_pdfs',
         'project_document' => 'project_documents',
+        'company' => 'companies',
     ];
 
     /** Every entity a proposal can point at. */
@@ -689,6 +690,14 @@ final class ReviewQueue
                 ->execute(['id' => $id]);
         }
 
+        // A proposed company may have been written into a contact meanwhile
+        // (by Claude: a person doing so accepts it, Company::findOrCreate).
+        // contacts.company_id has no foreign key, so it is let go here; the
+        // contact keeps the name as its company text.
+        if ($type === 'company' && self::isPendingRecord('company', $id)) {
+            $db->prepare("UPDATE contacts SET company_id = NULL WHERE company_id = :id")->execute(['id' => $id]);
+        }
+
         // Only ever a pending row: a proposal can never delete something a
         // person has already accepted.
         $db->prepare("DELETE FROM " . $table . " WHERE id = :id AND review_status = 'pending'")
@@ -846,6 +855,9 @@ final class ReviewQueue
                 break;
             case 'bookkeeping_pdf':
                 $sql = "SELECT id, original_name, file_size, row_id, review_status, created_at FROM bookkeeping_pdfs WHERE id = :id";
+                break;
+            case 'company':
+                $sql = "SELECT id, name, website, address, vat_id, sector, review_status, updated_at FROM companies WHERE id = :id";
                 break;
             case 'project_document':
                 $sql = "SELECT d.id, d.original_name, d.label, d.file_size, d.project_id, d.review_status, d.created_at,

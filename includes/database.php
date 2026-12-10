@@ -726,6 +726,9 @@ class Database
         $db->exec("CREATE INDEX IF NOT EXISTS idx_contacts_company_id ON contacts(company_id)");
         // The sector the company works in ("Public sector", "Energy"), for the Insights page.
         self::addColumnIfMissing($db, 'companies', 'sector', 'VARCHAR(64)');
+        // A company Claude proposes waits as 'pending' like its other new
+        // records (ReviewQueue); NULL is an ordinary company.
+        self::addColumnIfMissing($db, 'companies', 'review_status', 'VARCHAR(16)');
 
         // The product a project is about: one of the products (by name), or NULL.
         self::addColumnIfMissing($db, 'projects', 'product', 'VARCHAR(32)');

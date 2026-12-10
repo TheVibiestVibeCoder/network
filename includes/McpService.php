@@ -86,6 +86,9 @@ final class McpService
 
     private const TODO_FIELDS = ['title', 'description', 'due_date', 'priority', 'is_completed'];
 
+    /** Company fields Claude may set, with the lengths Company::update keeps. */
+    private const COMPANY_FIELDS = ['name' => 255, 'website' => 255, 'address' => 2000, 'vat_id' => 64, 'sector' => 64];
+
     /** Links Claude may put on a new to-do at once. */
     private const MAX_TODO_LINKS = 10;
 
@@ -134,6 +137,8 @@ final class McpService
         'records.delete' => ['recordsDelete', true],
         'bookkeeping.upload_pdf' => ['bookkeepingUploadPdf', true],
         'reviews.withdraw' => ['reviewsWithdraw', true],
+        'companies.create' => ['companiesCreate', true],
+        'companies.update' => ['companiesUpdate', true],
         'projects.set_payments' => ['projectsSetPayments', true],
         'projects.mark_payment_paid' => ['projectsMarkPaymentPaid', true],
     ];
@@ -341,7 +346,7 @@ final class McpService
         }
 
         $stmt = $this->db->prepare("
-            SELECT c.id, c.name AS company, c.website,
+            SELECT c.id, c.name AS company, c.website, c.sector, c.review_status,
                 (SELECT COUNT(*) FROM contacts k WHERE k.company_id = c.id) AS contacts,
                 (SELECT COUNT(*) FROM project_companies pc WHERE pc.company_id = c.id) AS projects
             FROM companies c" . $filter . "
@@ -430,6 +435,8 @@ final class McpService
             'website' => $company['website'],
             'address' => $company['address'],
             'vat_id' => $company['vat_id'],
+            'sector' => $company['sector'] ?? null,
+            'review_status' => $company['review_status'] ?? null,
             'contacts' => $contactRows,
             'projects' => $projectRows,
             'recent_notes' => $notes->fetchAll(),
@@ -1352,6 +1359,103 @@ final class McpService
             'message' => 'The document is attached to the project as "' . $label . '", marked as coming from ' . MCP_ACTOR_NAME
                 . '. It waits for a person to accept or reject it.',
         ];
+    }
+
+    // =========================================================================
+    // Writing - companies
+    // =========================================================================
+
+    /** Propose a new company, checked as api/companies.php checks one. */
+    private function companiesCreate(array $p): array
+    {
+        $fields = $this->companyFields($p, array_keys(self::COMPANY_FIELDS));
+        $name = Company::cleanName($fields['name'] ?? null);
+        if ($name === null) {
+            throw new McpError('name is required.', 422);
+        }
+        if (($existing = Company::idByName($this->db, $name)) !== null) {
+            throw new McpError('There is already a company called ' . $name . ' (company_id ' . $existing . '). '
+                . 'Use companies.update to change it.', 409);
+        }
+        $comment = $this->comment($p);
+
+        $result = Database::transactional(function (PDO $db) use ($name, $fields, $comment) {
+            $id = Company::findOrCreate($db, $name);
+            $company = Company::update($db, $id, array_diff_key($fields, ['name' => 1]));
+            $db->prepare("UPDATE companies SET review_status = 'pending' WHERE id = :id")->execute(['id' => $id]);
+
+            $payload = array_filter($this->pick($company, array_keys(self::COMPANY_FIELDS)), fn($v) => $v !== null && $v !== '');
+            $reviewId = ReviewQueue::add('create', 'company', $id, $name, $payload, null, $comment);
+
+            return ['id' => $id, 'review_id' => $reviewId];
+        });
+
+        return $this->proposed('company_id', $result['id'], $result['review_id'], 'The company was created as a proposal.');
+    }
+
+    /** Propose changes to a company: one proposal per field, applied through api/companies.php when accepted. */
+    private function companiesUpdate(array $p): array
+    {
+        $id = $this->id($p, 'company_id');
+        $company = Company::get($this->db, $id);
+        if ($company === null) {
+            throw new McpError('Company ' . $id . ' not found.', 404);
+        }
+
+        $changes = $this->changes($p);
+        $unknown = array_diff(array_keys($changes), array_keys(self::COMPANY_FIELDS));
+        if ($unknown) {
+            throw new McpError('Unknown company field "' . reset($unknown) . '". Allowed: ' . implode(', ', array_keys(self::COMPANY_FIELDS)) . '.', 422);
+        }
+        $clean = $this->companyFields($changes, array_keys($changes));
+        if (array_key_exists('name', $clean)) {
+            $clean['name'] = Company::cleanName($clean['name']);
+            if ($clean['name'] === null) {
+                throw new McpError('A company cannot lose its name.', 422);
+            }
+            $other = Company::idByName($this->db, $clean['name']);
+            if ($other !== null && $other !== $id) {
+                throw new McpError('There is already a company called ' . $clean['name'] . ' (company_id ' . $other . ').', 409);
+            }
+        }
+
+        $diff = $this->diff($company, $clean);
+        if (empty($diff)) {
+            return ['status' => 'no_change', 'message' => 'Those values are already set.'];
+        }
+
+        if (($company['review_status'] ?? null) === ReviewQueue::PENDING) {
+            Database::transactional(fn(PDO $db) => Company::update($db, $id, $diff));
+
+            return ['status' => 'updated_pending_record', 'company_id' => $id,
+                    'message' => 'The company is still a proposal, so it was changed directly. It still needs to be accepted.'];
+        }
+
+        $reviewIds = ReviewQueue::addUpdates('company', $id, (string) $company['name'], $diff, $this->pick($company, array_keys($diff)), $this->comment($p));
+
+        return $this->proposedChanges('company_id', $id, $reviewIds);
+    }
+
+    /**
+     * Company fields as Company::update keeps them: text, trimmed, cut to its
+     * length; empty is none.
+     */
+    private function companyFields(array $p, array $keys): array
+    {
+        $out = [];
+        foreach ($keys as $key) {
+            if (!array_key_exists($key, $p)) {
+                continue;
+            }
+            $value = $p[$key];
+            if ($value !== null && !is_string($value)) {
+                throw new McpError($key . ' must be text.', 422);
+            }
+            $value = $value === null ? '' : trim($value);
+            $out[$key] = $value === '' ? null : mb_substr($value, 0, self::COMPANY_FIELDS[$key]);
+        }
+
+        return $out;
     }
 
     // =========================================================================

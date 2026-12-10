@@ -36,7 +36,8 @@
         contact_note: 'note',
         project_note: 'project note',
         bookkeeping_pdf: 'invoice',
-        project_document: 'document'
+        project_document: 'document',
+        company: 'company'
     };
 
     const FIELD_LABEL = {
@@ -45,7 +46,8 @@
         start_date: 'Start', estimated_completion: 'End', stage: 'Stage',
         budget_min: 'Budget from', budget_max: 'Budget to', success_chance: 'Chance (%)',
         title: 'Title', due_date: 'Due', priority: 'Priority', is_completed: 'Done', content: 'Text',
-        payments: 'Expected payments', product: 'Product', companies: 'Companies'
+        payments: 'Expected payments', product: 'Product', companies: 'Companies',
+        vat_id: 'VAT ID', sector: 'Sector'
     };
 
     // A field as it reads in "Change to stage".
@@ -55,7 +57,8 @@
         start_date: 'start', estimated_completion: 'end', stage: 'stage',
         budget_min: 'budget', budget_max: 'budget', success_chance: 'chance',
         title: 'title', due_date: 'due date', priority: 'priority', is_completed: 'status', content: 'text',
-        payments: 'payments', product: 'product', companies: 'companies'
+        payments: 'payments', product: 'product', companies: 'companies',
+        vat_id: 'VAT ID', sector: 'sector'
     };
 
     // What can be edited before accepting, per proposed record type.
@@ -64,7 +67,8 @@
         project: ['name', 'company', 'stage', 'start_date', 'estimated_completion', 'budget_min', 'budget_max', 'success_chance', 'description'],
         todo: ['title', 'due_date', 'priority', 'description'],
         contact_note: ['content'],
-        project_note: ['content']
+        project_note: ['content'],
+        company: ['name', 'website', 'address', 'vat_id', 'sector']
     };
 
     // Why a project was archived, as ProjectArchive::REASONS names them.
@@ -324,6 +328,7 @@
         switch (item.entity_type) {
             case 'contact':
             case 'project':
+            case 'company':
                 return r.name || label;
             case 'todo':
                 return r.title || label;
@@ -356,6 +361,7 @@
                 switch (item.entity_type) {
                     case 'contact': return joinParts([s.company, s.email, s.phone, s.location]);
                     case 'project': return joinParts([s.company, s.stage, budgetText(s)]);
+                    case 'company': return joinParts([s.sector, s.website, s.vat_id]);
                     case 'todo': return joinParts([
                         r.contact_name ? 'For ' + r.contact_name : project,
                         s.due_date ? 'Due ' + formatDay(s.due_date) : '',
@@ -553,7 +559,8 @@
         contact_note: '<rect x="5" y="3" width="14" height="18" rx="2"/><path d="M8.5 8h7M8.5 12h7M8.5 16h4"/>',
         project_note: '<rect x="5" y="3" width="14" height="18" rx="2"/><path d="M8.5 8h7M8.5 12h7M8.5 16h4"/>',
         bookkeeping_pdf: '<path d="M6 3h12v18l-3-2-3 2-3-2-3 2z"/><path d="M9 8h6M9 12h6"/>',
-        project_document: '<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/>'
+        project_document: '<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/>',
+        company: '<path d="M4 21V5a1 1 0 0 1 1-1h9a1 1 0 0 1 1 1v16M15 9h4a1 1 0 0 1 1 1v11M3 21h18M8 8h3M8 12h3M8 16h3"/>'
     };
 
     // Notes and documents belong to a contact or project and carry its icon.
@@ -733,6 +740,11 @@
                         ['Priority', isEmpty(s.priority) ? '' : displayValue('priority', s.priority)],
                         ['Description', s.description, true]
                     ], 3) + todoLinks(r.links || p.links));
+                }
+                if (item.entity_type === 'company') {
+                    return section('Details', facts([
+                        ['Sector', s.sector], ['Website', s.website], ['VAT ID', s.vat_id], ['Address', s.address, true]
+                    ]));
                 }
                 if (item.entity_type === 'contact_note' || item.entity_type === 'project_note') {
                     return section('Note', `<div class="review-sheet-text">${escapeHtml(s.content || '')}</div>`);
@@ -971,6 +983,7 @@
         { title: 'Contacts', types: ['contact', 'contact_note'] },
         { title: 'Projects', types: ['project', 'project_note', 'project_document'] },
         { title: 'To-dos', types: ['todo'] },
+        { title: 'Companies', types: ['company'] },
         { title: 'Invoices', types: ['bookkeeping_pdf'] }
     ];
 
@@ -1295,6 +1308,15 @@
         await request(`api/todos.php?id=${id}`, { method: 'PUT', json: values });
     }
 
+    /** Only the fields given change: the endpoint keeps the others. */
+    async function putCompany(id, values) {
+        const json = {};
+        ['name', 'website', 'address', 'vat_id', 'sector'].forEach(field => {
+            if (Object.prototype.hasOwnProperty.call(values, field)) json[field] = values[field] ?? '';
+        });
+        await request(`api/companies.php?id=${id}`, { method: 'PUT', json });
+    }
+
     /** Write edited values into a record Claude proposed (it stays pending). */
     async function saveProposedRecord(item, values) {
         const id = item.entity_id;
@@ -1302,6 +1324,7 @@
             case 'contact': return putContact(id, values);
             case 'project': return putProject(id, values);
             case 'todo': return putTodo(id, values);
+            case 'company': return putCompany(id, values);
             case 'contact_note':
             case 'project_note':
                 return request(`${API}?action=edit-note`, { method: 'POST', json: { entity_type: item.entity_type, entity_id: id, content: values.content } });
@@ -1319,6 +1342,7 @@
             if (item.entity_type === 'contact') return putContact(id, changes);
             if (item.entity_type === 'project') return putProject(id, changes, (item.previous || {}).payments);
             if (item.entity_type === 'todo') return putTodo(id, changes);
+            if (item.entity_type === 'company') return putCompany(id, changes);
         }
 
         if (item.kind === 'delete') {
