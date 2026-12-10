@@ -7719,7 +7719,9 @@ details.import-instructions p {
 .ppay-item-month {
     display: flex;
     flex-wrap: wrap;
-    align-items: center;
+    /* The month and the smaller note beside it (invoice number, "after the
+       end") share one baseline, not one centre line. */
+    align-items: baseline;
     gap: 4px 8px;
     font-weight: 500;
     color: var(--c-ink);
