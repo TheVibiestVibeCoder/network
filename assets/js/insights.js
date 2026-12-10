@@ -799,11 +799,17 @@
      * What a popup lists, made plain: [{ name, net, open }] - who or what,
      * and how much, largest first. Invoices are added up per customer, or -
      * all of one customer's - per project (the invoice number without one).
-     * Paid invoices (days to payment) carry how long they took instead -
-     * the median per line - slowest first.
+     * Paid invoices (days to payment) stay one line each - the customer, its
+     * number and amount beside it, and how long it took - slowest first.
      * open: the attribute that makes the line open a sheet.
      */
     function drillLines(r) {
+        if (r.what === 'invoices' && r.paid) {
+            return r.items.slice().sort((a, b) => b.days - a.days).map(x => ({
+                name: x.customerName, note: [x.number, money(x.net)].filter(Boolean).join(', '), days: x.days,
+                open: x.companyId ? ` data-company="${x.companyId}"` : ''
+            }));
+        }
         if (r.what === 'invoices') {
             const oneCustomer = new Set(r.items.map(x => x.customerName)).size <= 1;
             const groups = new Map();
@@ -814,18 +820,11 @@
                     g = oneCustomer
                         ? { name: x.projectName || x.number, net: 0, open: x.projectLive ? ` data-project="${x.projectId}"` : '' }
                         : { name: x.customerName, net: 0, open: x.companyId ? ` data-company="${x.companyId}"` : '' };
-                    g.took = [];
                     groups.set(key, g);
                 }
                 g.net += x.net;
-                g.took.push(x.days);
             });
-            const lines = Array.from(groups.values());
-            if (r.paid) {
-                lines.forEach(g => { g.days = IC.median(g.took); });
-                return lines.sort((a, b) => b.days - a.days);
-            }
-            return lines.sort((a, b) => b.net - a.net);
+            return Array.from(groups.values()).sort((a, b) => b.net - a.net);
         }
         if (r.what === 'deals') {
             return r.items.map(x => ({ name: x.name, net: x.budget, open: x.live ? ` data-project="${x.id}"` : '' }));
@@ -835,7 +834,8 @@
 
     /** One line: who or what, and how much. A line that can open a sheet is a button. */
     function drillRow(x) {
-        const inner = `<span class="ins-pop-main"><span class="ins-pop-n">${esc(x.name)}</span></span>
+        const note = x.note ? ` <span class="ins-pop-note">(${esc(x.note)})</span>` : '';
+        const inner = `<span class="ins-pop-main"><span class="ins-pop-n">${esc(x.name)}${note}</span></span>
             <span class="ins-pop-v">${x.days !== undefined ? esc(days(x.days)) : x.net ? esc(money(x.net)) : F.EMPTY}</span>`;
         return x.open
             ? `<li><button type="button" class="ins-pop-row"${x.open}>${inner}</button></li>`

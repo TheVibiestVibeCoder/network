@@ -16078,6 +16078,8 @@ button.ins-pop-row:hover, button.ins-pop-row:focus-visible { background: var(--c
 
 .ins-pop-main { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
 .ins-pop-n { display: flex; align-items: center; gap: 6px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 600 var(--t-sm)/1.35 var(--font); }
+/* Days to payment: the invoice's number and amount beside the customer, not bold. */
+.ins-pop-note { min-width: 0; overflow: hidden; text-overflow: ellipsis; font-weight: 400; color: var(--c-ink-2); }
 .ins-pop-main small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--t-xs); color: var(--c-ink-3); }
 .ins-pop-v { display: flex; flex-direction: column; align-items: flex-end; gap: 1px; font: 600 var(--t-sm)/1.35 var(--font); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .ins-pop-v small { font-size: var(--t-xs); font-weight: 500; color: var(--c-ink-3); }
