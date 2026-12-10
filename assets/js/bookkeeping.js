@@ -2928,6 +2928,8 @@
     // Loaded on the first preview, not with the page: it is ~1.8 MB.
     const PDFJS_BASE = new URL('assets/pdfjs/', document.baseURI).href;
     const PDF_PREVIEW_MAX_PAGES = 30;
+    // An A4 page's width in PDF points: the widest a narrower page is scaled for.
+    const A4_WIDTH_PT = 595;
     let pdfjsPromise = null;
     let previewToken = 0;
     let previewDoc = null;
@@ -3015,8 +3017,11 @@
                 if (token !== previewToken) return;
 
                 // Fit the page to the modal's width, rendered at the screen's
-                // pixel density so text stays sharp on Retina displays.
-                const scale = Math.min(available / page.getViewport({ scale: 1 }).width, 2);
+                // pixel density so text stays sharp on Retina displays. A page
+                // narrower than A4 (a long till receipt) is drawn at the scale an
+                // A4 page gets, so it keeps its own width instead of filling the
+                // preview and growing very long.
+                const scale = Math.min(available / Math.max(page.getViewport({ scale: 1 }).width, A4_WIDTH_PT), 2);
                 const viewport = page.getViewport({ scale: scale * ratio });
                 const canvas = document.createElement('canvas');
                 canvas.className = 'bk-pdf-page';
