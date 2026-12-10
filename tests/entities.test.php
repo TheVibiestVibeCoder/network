@@ -493,7 +493,8 @@ test('only an admin sets rights, and they apply at once', function () use ($as, 
 
 test('the page says whose data it shows', function () use ($as) {
     $page = $as['da']->get('/index.php')['body'];
-    ok(str_contains($page, 'scope-word--da'), 'the wordmark of somebody with the association only');
+    ok(str_contains($page, 'scope-mark-part entity-chip--da') && !str_contains($page, 'scope-mark-part entity-chip--dc'),
+        'the mark of somebody with the association only');
     ok(!str_contains($page, 'id="scopeMenu"'), 'who has nothing to switch to');
     ok(!str_contains($page, 'id="financialsView"') && !str_contains($page, 'id="bookkeepingView"') && !str_contains($page, 'id="usersView"'),
         'and gets no page they have no right to');
