@@ -523,15 +523,18 @@
         }
         // What is left once the VAT still open is paid (or has come back).
         const afterVat = b && !noVat() && Math.abs(k.vatOwed || 0) >= 0.005 ? b.amount - k.vatOwed : null;
+        // The big figure is what is really ours: after the VAT still open; the bank's own under it.
+        const shown = afterVat !== null ? afterVat : (b ? b.amount : null);
         const low = k.lowest;
         const lowTone = !low ? '' : low.amount < 0 ? 'is-neg' : (k.belowBuffer ? 'is-warn' : '');
 
         return `
             <article class="fin-kpi fin-kpi--liquidity${state.folds.liquidity ? ' is-open' : ''}">
                 <span class="fin-kpi-label">Liquidity</span>
-                <span class="fin-kpi-value${b && b.amount < 0 ? ' is-neg' : ''}">${b ? esc(money(b.amount)) : '—'}</span>
+                <span class="fin-kpi-value${shown !== null && shown < 0 ? ' is-neg' : ''}"${afterVat !== null
+                    ? ` title="Bank balance after the VAT still ${k.vatOwed < 0 ? 'to come back' : 'owed'}"` : ''}>${shown !== null ? esc(money(shown)) : '—'}</span>
                 <span class="fin-kpi-sub" title="${esc(balanceNote())}">${!b ? 'Enter today’s balance to plan from it' : afterVat !== null
-                    ? `<strong>${esc(money(afterVat))}</strong> after VAT ${k.vatOwed < 0 ? 'back' : 'owed'}`
+                    ? `<strong>${esc(money(b.amount))}</strong> bank balance, before VAT`
                     : 'Bank balance today'}</span>
                 ${!state.folds.liquidity ? vatOverduePill() : ''}
                 ${state.folds.liquidity ? tiles([
@@ -725,7 +728,7 @@
                 <span class="fin-kpi-label">Net result YTD</span>
                 <span class="fin-kpi-value ${tone(y.actual)}">${esc(signed(y.actual))}</span>
                 <span class="fin-kpi-sub" title="Where the year ends: the result so far plus what the plan nets until December">
-                    <strong class="${tone(y.projected)}">${esc(signed(y.projected))}</strong> projected ${y.year}${scenarioChip()}</span>
+                    <strong class="${tone(y.projected)}">${esc(signed(y.projected))}</strong> projected ${y.year} result${scenarioChip()}</span>
                 ${open ? tiles([
                     { label: 'To come in', scenario: true, icon: ICON.up, cls: 'is-up', value: signed(y.incomeRest), sub: 'until December',
                         title: 'Expected payments still to come in this year, as the scenario weighs them' },
