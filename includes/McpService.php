@@ -524,8 +524,9 @@ final class McpService
         $extra = $this->db->prepare("SELECT payments, claude_summary, claude_summary_at FROM projects WHERE id = :id");
         $extra->execute(['id' => $id]);
         $row = $extra->fetch() ?: [];
-        $project['expected_payments'] = Project::decodePayments($row['payments'] ?? null);
-        $project['payments_summary'] = $this->paymentsSummary($project, $project['expected_payments']);
+        $payments = Project::decodePayments($row['payments'] ?? null);
+        $project['expected_payments'] = $this->presentPayments($payments);
+        $project['payments_summary'] = $this->paymentsSummary($project, $payments);
         $project['claude_summary'] = $row['claude_summary'] ?? null;
         $project['claude_summary_at'] = $row['claude_summary_at'] ?? null;
         $project['companies'] = Company::projectCompanies($this->db, $id);
@@ -761,7 +762,7 @@ final class McpService
 
         $rows = [];
         foreach ($stmt->fetchAll() as $project) {
-            foreach (Cashflow::parsePayments($project['payments']) as $payment) {
+            foreach ($this->presentPayments(Project::decodePayments($project['payments'])) as $payment) {
                 $overdue = !$payment['paid'] && $payment['month'] < $current;
                 if (($status === 'open' && $payment['paid']) || ($status === 'paid' && !$payment['paid'])
                     || ($overdueOnly && !$overdue)
@@ -778,6 +779,8 @@ final class McpService
                     'amount' => $payment['amount'],
                     'paid' => $payment['paid'],
                     'payment_in_full' => $payment['full'],
+                    'invoice' => $payment['invoice'],
+                    'invoice_status' => $payment['invoice_status'],
                     'overdue' => $overdue,
                     'project_review_status' => $project['review_status'],
                 ];
@@ -797,7 +800,9 @@ final class McpService
         return [
             'this_month' => $current,
             'note' => 'Amounts are net, like the projects\' budgets. A payment is overdue when it is not marked as paid and '
-                . 'its month has passed. Chance is not applied here - see financials.forecast for that.',
+                . 'its month has passed. Chance is not applied here - see financials.forecast for that. A payment with an '
+                . 'invoice is paid when its invoice is paid in Bookkeeping (invoice_status); only payments without one are '
+                . 'marked as paid by hand.',
             'count' => count($rows),
             'totals' => ['open' => Cashflow::round2($sumOpen), 'paid' => Cashflow::round2($sumPaid)],
             'by_month' => array_map(fn($m) => ['open' => Cashflow::round2($m['open']), 'paid' => Cashflow::round2($m['paid'])], $byMonth),
@@ -1820,7 +1825,49 @@ final class McpService
             throw new McpError($payments . '.', 422);
         }
 
-        return $this->proposePayments($project, $payments, $p);
+        $notes = [];
+        $payments = $this->keepInvoices($this->storedPayments((int) $project['id']), $payments, $notes);
+
+        return $this->proposePayments($project, $payments, $p, $notes);
+    }
+
+    /**
+     * The invoices of the payments that stay. Which invoice bills a payment is
+     * the CRM's business (Bookkeeping links them), never Claude's: a payment
+     * of the same month and amount as before keeps its invoice - and, when it
+     * has one, its paid state, which the invoice decides. What changes about
+     * that is said in $notes.
+     */
+    private function keepInvoices(array $before, array $payments, array &$notes): array
+    {
+        $taken = [];
+        foreach ($payments as &$payment) {
+            unset($payment['invoice']);
+            foreach ($before as $i => $old) {
+                if (isset($taken[$i]) || !array_key_exists('invoice', $old) || $old['month'] !== $payment['month']
+                    || abs((float) $old['amount'] - (float) $payment['amount']) >= 0.005) {
+                    continue;
+                }
+                $taken[$i] = true;
+                $payment['invoice'] = $old['invoice'];
+                if ($old['invoice'] !== '' && !empty($payment['paid']) !== !empty($old['paid'])) {
+                    $payment['paid'] = !empty($old['paid']);
+                    $notes[] = 'The payment in ' . $payment['month'] . ' is billed by invoice ' . $old['invoice'] . ', so it stays '
+                        . ($payment['paid'] ? 'paid' : 'unpaid') . ' - the invoice decides that once it is paid in Bookkeeping.';
+                }
+                break;
+            }
+        }
+        unset($payment);
+
+        foreach ($before as $i => $old) {
+            if (!isset($taken[$i]) && ($old['invoice'] ?? '') !== '') {
+                $notes[] = 'The payment of ' . $old['amount'] . ' in ' . $old['month'] . ' is billed by invoice ' . $old['invoice']
+                    . '. The new list has no payment of that month and amount, so the invoice would no longer bill any payment.';
+            }
+        }
+
+        return $payments;
     }
 
     /** Propose marking one expected payment as received. */
@@ -1832,18 +1879,30 @@ final class McpService
 
         $payments = $this->storedPayments((int) $project['id']);
         $hits = [];
+        $invoiced = [];
         foreach ($payments as $i => $payment) {
             if (empty($payment['paid']) && $payment['month'] === $month
                 && ($amount === null || abs((float) $payment['amount'] - $amount) < 0.005)) {
-                $hits[] = $i;
+                // A payment with an invoice is paid when its invoice is.
+                if (($payment['invoice'] ?? '') !== '') {
+                    $invoiced[] = $payment['invoice'];
+                } else {
+                    $hits[] = $i;
+                }
             }
+        }
+
+        if (!$hits && $invoiced) {
+            throw new McpError('This payment is billed by invoice ' . implode(', ', array_unique($invoiced)) . '. It counts as paid '
+                . 'once that invoice is paid in Bookkeeping, so it is not marked by hand.', 409);
         }
 
         if (!$hits) {
             $open = array_values(array_filter($payments, fn($x) => empty($x['paid'])));
             throw new McpError('This project has no unpaid payment ' . ($amount !== null ? 'of ' . $amount . ' ' : '') . 'in ' . $month . '. '
                 . ($open
-                    ? 'Its unpaid payments: ' . implode(', ', array_map(fn($x) => $x['month'] . ' ' . $x['amount'], $open)) . '.'
+                    ? 'Its unpaid payments: ' . implode(', ', array_map(fn($x) => $x['month'] . ' ' . $x['amount']
+                        . (($x['invoice'] ?? '') !== '' ? ' (invoice ' . $x['invoice'] . ')' : ''), $open)) . '.'
                     : 'It has no unpaid payments.')
                 . ' To change amounts or months, use projects.set_payments.', 404);
         }
@@ -1857,7 +1916,7 @@ final class McpService
         return $this->proposePayments($project, $payments, $p);
     }
 
-    private function proposePayments(array $project, array $payments, array $p): array
+    private function proposePayments(array $project, array $payments, array $p, array $notes = []): array
     {
         $id = (int) $project['id'];
         $before = $this->storedPayments($id);
@@ -1873,7 +1932,7 @@ final class McpService
             }
         }
 
-        $warnings = $this->paymentWarnings($project, $payments);
+        $warnings = array_merge($notes, $this->paymentWarnings($project, $payments));
 
         if ($project['review_status'] === ReviewQueue::PENDING) {
             (new Project())->update($id, $this->pick($project, self::PROJECT_FIELDS) + ['payments' => $payments]);
@@ -1889,6 +1948,29 @@ final class McpService
             'previous_payments' => $before,
             'warnings' => $warnings,
         ];
+    }
+
+    /**
+     * Stored payments as Claude reads them: each with its invoice (the number,
+     * or null) and that invoice's state - a payment with an invoice is paid
+     * when the invoice is paid in Bookkeeping, which the CRM writes into it.
+     */
+    private function presentPayments(array $raw): array
+    {
+        $out = [];
+        foreach ($raw as $entry) {
+            $parsed = Cashflow::parsePayments([$entry]);
+            if (!$parsed) {
+                continue;
+            }
+            $invoice = is_array($entry) && is_string($entry['invoice'] ?? null) && trim($entry['invoice']) !== '' ? trim($entry['invoice']) : null;
+            $out[] = $parsed[0] + [
+                'invoice' => $invoice,
+                'invoice_status' => $invoice === null ? null : ($parsed[0]['paid'] ? 'paid' : 'open'),
+            ];
+        }
+
+        return $out;
     }
 
     /** The project's stored payments, cleaned the way a save cleans them. */

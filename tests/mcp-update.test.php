@@ -372,6 +372,63 @@ test('todos.list with org: that organisation\'s project to-dos and the contacts\
 });
 
 // =============================================================================
+// 2d. Payments billed by an invoice
+// =============================================================================
+
+$db->exec("INSERT INTO projects (id, name, start_date, description, stage, budget_min, budget_max, estimated_completion, payments)
+           VALUES (50, 'Mit Rechnung', '2026-10-01', 'Zahlungen mit Rechnung', 'In Progress', 20000, 20000, '2027-03-31', '" . json_encode([
+               ['month' => '2026-11', 'amount' => 5000, 'paid' => true, 'invoice' => '0012/2026'],
+               ['month' => '2026-12', 'amount' => 5000, 'paid' => false, 'invoice' => '0015/2026'],
+               ['month' => '2027-01', 'amount' => 5000, 'paid' => false, 'invoice' => ''],
+               ['month' => '2027-02', 'amount' => 5000, 'paid' => false],
+           ]) . "')");
+
+test('projects.mark_payment_paid refuses a payment billed by an invoice, and proposes one without', function () {
+    $msg = refused('projects.mark_payment_paid', ['project_id' => 50, 'month' => '2026-12']);
+    ok(str_contains($msg, '0015/2026') && str_contains($msg, 'Bookkeeping'), 'refused: ' . $msg);
+
+    $r = mcp('projects.mark_payment_paid', ['project_id' => 50, 'month' => '2027-01']);
+    eq($r['status'], 'proposed', 'none on purpose: by hand');
+    $after = review($r['review_id'])['payload']['payments'];
+    eq([$after[2]['paid'], $after[2]['invoice']], [true, ''], 'marked, invoice choice kept');
+    eq($after[1]['invoice'], '0015/2026', 'other invoices kept');
+    ReviewQueue::withdraw($r['review_id']);
+});
+
+test('projects.set_payments keeps the invoices of the payments that stay, and their paid state', function () {
+    // As the connector sends it: no invoices, and Claude tries to tick the invoiced December payment.
+    $r = mcp('projects.set_payments', ['project_id' => 50, 'payments' => [
+        ['month' => '2026-11', 'amount' => 5000, 'paid' => true],
+        ['month' => '2026-12', 'amount' => 5000, 'paid' => true],
+        ['month' => '2027-01', 'amount' => 5000],
+        ['month' => '2027-03', 'amount' => 5000],
+    ]]);
+    $after = review($r['review_id'])['payload']['payments'];
+    eq(array_map(fn($x) => $x['invoice'] ?? null, $after), ['0012/2026', '0015/2026', '', null], 'invoices kept by month and amount');
+    eq($after[1]['paid'], false, 'the invoice decides December');
+    ok((bool) array_filter($r['warnings'], fn($w) => str_contains($w, '0015/2026') && str_contains($w, 'stays unpaid')), 'said');
+    ReviewQueue::withdraw($r['review_id']);
+
+    $r = mcp('projects.set_payments', ['project_id' => 50, 'payments' => [
+        ['month' => '2026-11', 'amount' => 5000, 'paid' => true, 'invoice' => 'FAKE'],
+        ['month' => '2027-02', 'amount' => 15000],
+    ]]);
+    $after = review($r['review_id'])['payload']['payments'];
+    eq($after[0]['invoice'], '0012/2026', 'Claude cannot set an invoice');
+    ok((bool) array_filter($r['warnings'], fn($w) => str_contains($w, '0015/2026') && str_contains($w, 'no longer')), 'a lost invoice is said');
+    ReviewQueue::withdraw($r['review_id']);
+});
+
+test('projects.get and payments.list show each payment\'s invoice and its state', function () {
+    $list = mcp('projects.get', ['project_id' => 50])['project']['expected_payments'];
+    eq(array_map(fn($x) => [$x['invoice'], $x['invoice_status']], $list),
+       [['0012/2026', 'paid'], ['0015/2026', 'open'], [null, null], [null, null]], 'project');
+    $rows = mcp('payments.list', ['project_id' => 50, 'status' => 'all'])['payments'];
+    eq(array_column($rows, 'invoice'), ['0012/2026', '0015/2026', null, null], 'list');
+    eq($rows[1]['invoice_status'], 'open', 'state');
+});
+
+// =============================================================================
 
 $failed = 0;
 foreach ($results as [$name, $passed, $message]) {

@@ -196,14 +196,21 @@
     const MONTHS_SHORT = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
     /** The list as stored or proposed (JSON text or array), cleaned and in month order. */
-    function paymentList(value) {
+    /**
+     * A payment list, cleaned. With `withInvoices`, each keeps the invoice that
+     * bills it (for saving: the endpoint stores what it is sent); compared and
+     * shown without, as the CRM links invoices on its own.
+     */
+    function paymentList(value, withInvoices) {
         let list = value;
         if (typeof value === 'string') {
             try { list = JSON.parse(value); } catch (e) { list = null; }
         }
         if (!Array.isArray(list)) return [];
         return list
-            .map(x => ({ month: String((x && x.month) || ''), amount: Number(x && x.amount), paid: !!(x && x.paid), full: !!(x && x.full) }))
+            .map(x => Object.assign(
+                { month: String((x && x.month) || ''), amount: Number(x && x.amount), paid: !!(x && x.paid), full: !!(x && x.full) },
+                withInvoices && x && typeof x.invoice === 'string' ? { invoice: x.invoice } : {}))
             .filter(x => /^\d{4}-(0[1-9]|1[0-2])$/.test(x.month) && x.amount > 0)
             .sort((a, b) => (a.month < b.month ? -1 : a.month > b.month ? 1 : 0));
     }
@@ -1268,7 +1275,7 @@
             estimated_completion: merged.estimated_completion
         };
         // Payments are only sent when they change: the endpoint keeps them otherwise.
-        if (withPayments) json.payments = paymentList(values.payments);
+        if (withPayments) json.payments = paymentList(values.payments, true);
         // The same for the product and the companies (names, found or created
         // by the endpoint): left out, the endpoint keeps them.
         if (Object.prototype.hasOwnProperty.call(values, 'product')) json.product = values.product;
