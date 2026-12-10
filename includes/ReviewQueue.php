@@ -42,6 +42,8 @@ if (!defined('APP_ROOT')) {
 require_once APP_ROOT . '/includes/ProjectDocument.php';
 // A link proposed for a to-do is written as one when accepted.
 require_once APP_ROOT . '/includes/TodoLink.php';
+// A project's companies, for the reviewer.
+require_once APP_ROOT . '/includes/Company.php';
 
 /** A refusal the caller should see, with the HTTP status that fits it. */
 class ReviewException extends RuntimeException
@@ -857,6 +859,10 @@ final class ReviewQueue
         $stmt = $db->prepare($sql);
         $stmt->execute(['id' => $id]);
         $row = $stmt->fetch();
+        if ($row && $type === 'project') {
+            // As a list of names, the way a proposal for them says it.
+            $row['companies'] = array_column(Company::projectCompanies($db, $id), 'name');
+        }
 
         return $row ?: null;
     }

@@ -45,7 +45,7 @@
         start_date: 'Start', estimated_completion: 'End', stage: 'Stage',
         budget_min: 'Budget from', budget_max: 'Budget to', success_chance: 'Chance (%)',
         title: 'Title', due_date: 'Due', priority: 'Priority', is_completed: 'Done', content: 'Text',
-        payments: 'Expected payments', product: 'Product'
+        payments: 'Expected payments', product: 'Product', companies: 'Companies'
     };
 
     // A field as it reads in "Change to stage".
@@ -55,7 +55,7 @@
         start_date: 'start', estimated_completion: 'end', stage: 'stage',
         budget_min: 'budget', budget_max: 'budget', success_chance: 'chance',
         title: 'title', due_date: 'due date', priority: 'priority', is_completed: 'status', content: 'text',
-        payments: 'payments', product: 'product'
+        payments: 'payments', product: 'product', companies: 'companies'
     };
 
     // What can be edited before accepting, per proposed record type.
@@ -229,6 +229,7 @@
 
     function displayValue(field, value) {
         if (field === 'payments') return paymentsText(value);
+        if (Array.isArray(value)) return value.length ? value.join(', ') : '—';
         if (field === 'is_completed') {
             return value === true || value === 1 || value === '1' ? 'Yes' : 'No';
         }
@@ -494,6 +495,8 @@
     function canEdit(item) {
         // A payment plan is accepted or rejected as a whole; it is edited in the project sheet.
         if (item.kind === 'update' && Object.prototype.hasOwnProperty.call(item.payload || {}, 'payments')) return false;
+        // So is a project's list of companies; they are picked in the project sheet.
+        if (item.kind === 'update' && Object.prototype.hasOwnProperty.call(item.payload || {}, 'companies')) return false;
         return item.status === 'pending' && ((item.kind === 'create' && EDITABLE[item.entity_type]) || item.kind === 'update');
     }
 
@@ -1266,8 +1269,10 @@
         };
         // Payments are only sent when they change: the endpoint keeps them otherwise.
         if (withPayments) json.payments = paymentList(values.payments);
-        // The same for the product: left out, the endpoint keeps it.
+        // The same for the product and the companies (names, found or created
+        // by the endpoint): left out, the endpoint keeps them.
         if (Object.prototype.hasOwnProperty.call(values, 'product')) json.product = values.product;
+        if (Array.isArray(values.companies)) json.companies = values.companies;
         await request(`api/projects.php?id=${id}`, { method: 'PUT', json });
     }
 

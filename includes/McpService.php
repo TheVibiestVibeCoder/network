@@ -1170,29 +1170,54 @@ final class McpService
         $existing = $this->fetchProject($id);
         $changes = $this->changes($p);
 
+        // The project's companies, as a whole list of names. It replaces the
+        // company text, so the two do not go together.
+        $companies = null;
+        if (array_key_exists('companies', $changes)) {
+            if (array_key_exists('company', $changes)) {
+                throw new McpError('Give company or companies, not both - companies replaces the whole list.', 422);
+            }
+            // null (cleared) is no companies, as an empty list.
+            $companies = $this->companyNames($changes['companies'] ?? []);
+            unset($changes['companies']);
+        }
+
         foreach (array_keys($changes) as $field) {
             if (!in_array($field, self::PROJECT_FIELDS, true)) {
-                throw new McpError('Unknown project field "' . $field . '". Allowed: ' . implode(', ', self::PROJECT_FIELDS) . '.', 422);
+                throw new McpError('Unknown project field "' . $field . '". Allowed: ' . implode(', ', self::PROJECT_FIELDS) . ', companies.', 422);
             }
         }
 
         // Validate the merged result as a whole, so e.g. min/max budgets are
         // checked against each other, then keep only what actually changes.
         $merged = $this->projectInput(array_merge($this->pick($existing, self::PROJECT_FIELDS), $changes), $existing);
-        $diff = $this->diff($existing, array_intersect_key($merged, $changes + ['budget_min' => 1, 'budget_max' => 1]));
+        $diff = $changes ? $this->diff($existing, array_intersect_key($merged, $changes + ['budget_min' => 1, 'budget_max' => 1])) : [];
+
+        $currentCompanies = array_column(Company::projectCompanies($this->db, $id), 'name');
+        if ($companies !== null && array_map('mb_strtolower', $companies) !== array_map('mb_strtolower', $currentCompanies)) {
+            $diff['companies'] = $companies;
+        }
 
         if (empty($diff)) {
             return ['status' => 'no_change', 'message' => 'Those values are already set.'];
         }
 
         if ($existing['review_status'] === ReviewQueue::PENDING) {
-            (new Project())->update($id, $merged);
+            Database::transactional(function (PDO $db) use ($id, $merged, $diff) {
+                if (array_diff_key($diff, ['companies' => 1])) {
+                    (new Project())->update($id, $merged);
+                }
+                if (array_key_exists('companies', $diff)) {
+                    Company::setProjectCompanies($db, $id, array_map(fn($n) => Company::findOrCreate($db, $n), $diff['companies']));
+                }
+            });
 
             return ['status' => 'updated_pending_record', 'project_id' => $id,
                     'message' => 'The project is still a proposal, so it was changed directly. It still needs to be accepted.'];
         }
 
-        $reviewIds = ReviewQueue::addUpdates('project', $id, (string) $existing['name'], $diff, $this->pick($existing, array_keys($diff)), $this->comment($p));
+        $previous = $this->pick($existing, array_keys($diff)) + (array_key_exists('companies', $diff) ? ['companies' => $currentCompanies] : []);
+        $reviewIds = ReviewQueue::addUpdates('project', $id, (string) $existing['name'], $diff, $previous, $this->comment($p));
 
         return $this->proposedChanges('project_id', $id, $reviewIds);
     }
@@ -2359,14 +2384,8 @@ final class McpService
 
         // Several companies at once (a new project): their names, each found
         // or created. The text is then their names, as the CRM keeps it.
-        if (isset($p['companies']) && is_array($p['companies']) && $existing === null) {
-            $names = [];
-            foreach (array_slice($p['companies'], 0, Company::MAX_PER_PROJECT) as $entry) {
-                $clean = is_string($entry) ? Company::cleanName($entry) : null;
-                if ($clean !== null) {
-                    $names[] = $clean;
-                }
-            }
+        if (array_key_exists('companies', $p) && $p['companies'] !== null && $existing === null) {
+            $names = $this->companyNames($p['companies']);
             if ($names) {
                 $input['company_names'] = $names;
                 $input['company'] = implode(', ', $names);
@@ -2424,6 +2443,32 @@ final class McpService
         }
 
         return ['url' => $url, 'title' => $title];
+    }
+
+    /**
+     * A project's companies as Claude names them: a list of names, cleaned as
+     * the CRM stores them, each once, at most Company::MAX_PER_PROJECT.
+     *
+     * @return list<string>
+     */
+    private function companyNames($raw): array
+    {
+        if (!is_array($raw) || array_values($raw) !== $raw) {
+            throw new McpError('companies must be a list of company names.', 422);
+        }
+        $names = [];
+        foreach ($raw as $entry) {
+            $clean = is_string($entry) ? Company::cleanName($entry) : null;
+            if ($clean === null) {
+                throw new McpError('companies must be a list of company names.', 422);
+            }
+            $names[mb_strtolower($clean)] ??= $clean;
+        }
+        if (count($names) > Company::MAX_PER_PROJECT) {
+            throw new McpError('A project can have at most ' . Company::MAX_PER_PROJECT . ' companies.', 422);
+        }
+
+        return array_values($names);
     }
 
     private function changes(array $p): array

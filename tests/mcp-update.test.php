@@ -314,6 +314,40 @@ test('projects.update proposes a product change; the review screen sees the prod
 });
 
 // =============================================================================
+// 2b. Several companies
+// =============================================================================
+
+test('projects.create with several companies: each found or created, the text their names', function () {
+    $r = mcp('projects.create', ['name' => 'Gemeinsam', 'description' => 'Zwei Kunden', 'companies' => ['ACME', 'Neue Firma GmbH', 'acme']]);
+    eq(array_column(Company::projectCompanies(Database::getInstance(), $r['project_id']), 'name'), ['ACME', 'Neue Firma GmbH'], 'linked once each');
+    eq(value("SELECT company FROM projects WHERE id = :id", ['id' => $r['project_id']]), 'ACME, Neue Firma GmbH', 'text');
+    ok(str_contains(refused('projects.create', ['name' => 'X', 'description' => 'Y', 'companies' => array_map(fn($i) => 'F' . $i, range(1, 11))]), 'at most'), 'too many');
+});
+
+test('projects.update with companies: a proposal with the list before and after; the review sees the current list', function () {
+    $db = Database::getInstance();
+    Company::setProjectCompanies($db, 1, [Company::findOrCreate($db, 'ACME')]);
+    $r = mcp('projects.update', ['project_id' => 1, 'changes' => ['companies' => ['ACME', 'Partner AG']]]);
+    $item = review($r['review_id']);
+    eq([$item['payload'], $item['previous']], [['companies' => ['ACME', 'Partner AG']], ['companies' => ['ACME']]], 'proposal');
+    eq(array_column(Company::projectCompanies($db, 1), 'name'), ['ACME'], 'not written');
+    eq(Company::idByName($db, 'Partner AG'), null, 'no company created by the proposal');
+    eq(ReviewQueue::listItems('pending', 500, 'project', 1)[0]['record']['companies'], ['ACME'], 'snapshot');
+    ReviewQueue::withdraw($r['review_id']);
+
+    eq(mcp('projects.update', ['project_id' => 1, 'changes' => ['companies' => ['acme']]])['status'], 'no_change', 'same list');
+    ok(str_contains(refused('projects.update', ['project_id' => 1, 'changes' => ['companies' => ['A'], 'company' => 'B']]), 'not both'), 'both refused');
+});
+
+test('projects.update with companies on a pending project changes them directly', function () {
+    $id = (int) value("SELECT id FROM projects WHERE name = 'Gemeinsam'");
+    eq(mcp('projects.update', ['project_id' => $id, 'changes' => ['companies' => ['Neue Firma GmbH']]])['status'], 'updated_pending_record', 'direct');
+    eq(value("SELECT company FROM projects WHERE id = :id", ['id' => $id]), 'Neue Firma GmbH', 'text follows');
+    mcp('projects.update', ['project_id' => $id, 'changes' => ['companies' => null]]);
+    eq(value("SELECT company FROM projects WHERE id = :id", ['id' => $id]), null, 'cleared');
+});
+
+// =============================================================================
 
 $failed = 0;
 foreach ($results as [$name, $passed, $message]) {
