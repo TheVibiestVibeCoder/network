@@ -229,8 +229,8 @@
         slots.forEach(slot => {
             slot.innerHTML = active.map(key => `
                 <button type="button" class="segmented-btn money-pick-option${Scope.money === key ? ' active' : ''}"
-                        aria-pressed="${Scope.money === key ? 'true' : 'false'}" data-money="${esc(key)}" title="${esc(Scope.name(key))}">
-                    <span class="entity-chip entity-chip--${esc(key)}">${esc(byKey[key] ? byKey[key].short : key)}</span>${esc(byKey[key] ? byKey[key].word : key)}
+                        aria-pressed="${Scope.money === key ? 'true' : 'false'}" data-money="${esc(key)}" title="${esc(Scope.name(key))}" aria-label="${esc(Scope.name(key))}">
+                    <span class="entity-chip entity-chip--${esc(key)}">${esc(byKey[key] ? byKey[key].short : key)}</span>
                 </button>`).join('');
             slot.hidden = false;
             slot.addEventListener('click', event => {

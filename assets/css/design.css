@@ -16376,7 +16376,7 @@ button.scope-rail:hover { background: var(--c-tint-3); }
 /* Bookkeeping and Financials with both in view: whose books. */
 .money-pick { margin-left: 12px; }
 .view-head-text:has(.money-pick:not([hidden])) { display: flex; align-items: center; flex-wrap: wrap; row-gap: 8px; }
-.money-pick .segmented-btn { height: 30px; gap: 7px; }
+.money-pick .segmented-btn { height: 30px; padding: 0 8px; }
 .money-pick .segmented-btn:not(.active) .entity-chip { opacity: 0.55; }
 
 /* ---- Read only: a project this person may see but not change ---- */
