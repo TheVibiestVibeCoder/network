@@ -698,10 +698,28 @@ final class ReviewQueue
             $db->prepare("UPDATE contacts SET company_id = NULL WHERE company_id = :id")->execute(['id' => $id]);
         }
 
+        // The companies a proposed project or contact names: one Claude brought
+        // in with it goes too, once nothing else uses it (Company::dropUnusedFromClaude).
+        $companyIds = [];
+        if ($type === 'project' && self::isPendingRecord('project', $id)) {
+            $stmt = $db->prepare("SELECT company_id FROM project_companies WHERE project_id = :id");
+            $stmt->execute(['id' => $id]);
+            $companyIds = $stmt->fetchAll(PDO::FETCH_COLUMN);
+        }
+        if ($type === 'contact' && self::isPendingRecord('contact', $id)) {
+            $stmt = $db->prepare("SELECT company_id FROM contacts WHERE id = :id AND company_id IS NOT NULL");
+            $stmt->execute(['id' => $id]);
+            $companyIds = $stmt->fetchAll(PDO::FETCH_COLUMN);
+        }
+
         // Only ever a pending row: a proposal can never delete something a
         // person has already accepted.
         $db->prepare("DELETE FROM " . $table . " WHERE id = :id AND review_status = 'pending'")
             ->execute(['id' => $id]);
+
+        if ($companyIds) {
+            Company::dropUnusedFromClaude($db, $companyIds);
+        }
 
         return $files;
     }

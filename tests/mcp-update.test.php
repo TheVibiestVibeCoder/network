@@ -481,6 +481,35 @@ test('rejecting a proposed company removes it and lets go of contacts that point
     eq(value("SELECT company FROM contacts WHERE id = :id", ['id' => $c['contact_id']]), 'Wegwerf AG', 'its text stays');
 });
 
+test('a company Claude brought in with a rejected project or contact goes with it, unless something else uses it', function () {
+    $db = Database::getInstance();
+    $p = mcp('projects.create', ['name' => 'CC Test', 'description' => 'x', 'companies' => ['Nebenbei GmbH', 'ACME']]);
+    $nebenbei = Company::idByName($db, 'Nebenbei GmbH');
+    ok($nebenbei !== null, 'brought in with the project');
+    ReviewQueue::reject($p['review_id']);
+    eq(Company::idByName($db, 'Nebenbei GmbH'), null, 'gone with the project');
+    ok(Company::idByName($db, 'ACME') !== null, 'a company that was there before stays');
+
+    $c = mcp('contacts.create', ['name' => 'Nina Nebenbei', 'company' => 'Nebenbei Zwei KG']);
+    ok(Company::idByName($db, 'Nebenbei Zwei KG') !== null, 'brought in with the contact');
+    ReviewQueue::withdraw($c['review_id']);
+    eq(Company::idByName($db, 'Nebenbei Zwei KG'), null, 'gone with the withdrawn contact');
+
+    // Still used by another proposal: it stays.
+    $a = mcp('projects.create', ['name' => 'CC Test A', 'description' => 'x', 'company' => 'Geteilt OG']);
+    $b = mcp('contacts.create', ['name' => 'Gerd Geteilt', 'company' => 'Geteilt OG']);
+    ReviewQueue::reject($a['review_id']);
+    ok(Company::idByName($db, 'Geteilt OG') !== null, 'kept while the contact uses it');
+    ReviewQueue::reject($b['review_id']);
+    eq(Company::idByName($db, 'Geteilt OG'), null, 'gone with the last');
+
+    // Edited by a person meanwhile: it stays.
+    $d = mcp('projects.create', ['name' => 'CC Test B', 'description' => 'x', 'company' => 'Bearbeitet SE']);
+    $db->prepare("UPDATE companies SET updated_by = 2, updated_by_name = 'Livio Zalozieckyj' WHERE name = 'Bearbeitet SE'")->execute();
+    ReviewQueue::reject($d['review_id']);
+    ok(Company::idByName($db, 'Bearbeitet SE') !== null, 'kept once a person edited it');
+});
+
 test('a person writing a proposed company into a record accepts it', function () {
     $r = mcp('companies.create', ['name' => 'Gebraucht GmbH']);
     Auth::actAs(2, 'Livio Zalozieckyj');

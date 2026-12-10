@@ -65,6 +65,35 @@ class Company
         return (int) $db->lastInsertId();
     }
 
+    /**
+     * Companies Claude brought in by naming them on a contact or project it
+     * proposed, once that proposal is rejected or withdrawn: they go with it,
+     * unless something else holds on to them - another contact or project, an
+     * invoice, a proposal of their own (a company Claude proposed as such is
+     * decided on its own), or a person who has edited them since.
+     *
+     * @param int[] $ids
+     */
+    public static function dropUnusedFromClaude(PDO $db, array $ids): void
+    {
+        if (!defined('MCP_ACTOR_NAME')) {
+            return;
+        }
+        $delete = $db->prepare("
+            DELETE FROM companies
+            WHERE id = :id
+              AND created_by IS NULL AND created_by_name = :claude
+              AND updated_by IS NULL AND (updated_by_name IS NULL OR updated_by_name = :claude2)
+              AND NOT EXISTS (SELECT 1 FROM project_companies WHERE company_id = companies.id)
+              AND NOT EXISTS (SELECT 1 FROM contacts WHERE company_id = companies.id)
+              AND NOT EXISTS (SELECT 1 FROM invoice_links WHERE company_id = companies.id)
+              AND NOT EXISTS (SELECT 1 FROM review_items WHERE entity_type = 'company' AND entity_id = companies.id)
+        ");
+        foreach (array_unique(array_map('intval', $ids)) as $id) {
+            $delete->execute(['id' => $id, 'claude' => MCP_ACTOR_NAME, 'claude2' => MCP_ACTOR_NAME]);
+        }
+    }
+
     /** Whether the one acting is Claude's connector (api/mcp.php acts as MCP_ACTOR_NAME without an account). */
     private static function isClaude(array $actor): bool
     {
