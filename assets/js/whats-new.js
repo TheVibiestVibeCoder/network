@@ -34,6 +34,23 @@
 
     const pages = [];
 
+    // First: what this is. The CRM's tiles settle into place; the changes follow.
+    pages.push({
+        intro: true,
+        title: 'See what\'s new in our CRM',
+        text: '',
+        stage: `
+            <div class="wn-intro">
+                <svg class="wn-intro-mark" viewBox="0 0 28 28" aria-hidden="true">
+                    <rect class="wn-tile wn-tile--navy" x="3.5" y="16.5" width="8.5" height="8.5" rx="2.4"/>
+                    <rect class="wn-tile wn-tile--red" x="13" y="12.5" width="12" height="12" rx="3.2"/>
+                    <rect class="wn-tile wn-tile--blue" x="3" y="3" width="13.5" height="13.5" rx="3.6"/>
+                    <rect class="wn-tile wn-tile--green" x="16" y="3.5" width="9" height="9" rx="2.4"/>
+                </svg>
+                <span class="wn-intro-name"><b>Disinfo</b> CRM</span>
+            </div>`
+    });
+
     // Consulting and Awareness: the mark at the top left switches between
     // them, and the projects follow.
     pages.push({
@@ -98,6 +115,9 @@
             </div>`
     });
 
+    const changes = pages.length - 1;
+    pages[0].text = `${changes === 3 ? 'Three' : changes === 2 ? 'Two' : changes} changes from the last days, each in a few seconds.`;
+
     // ------------------------------------------------------------------
     // The popup
     // ------------------------------------------------------------------
@@ -153,7 +173,8 @@
         root.querySelectorAll('[data-wn-dot]').forEach((dot, i) => dot.classList.toggle('is-active', i === index));
         root.querySelector('[data-wn-back]').hidden = index === 0;
         const nextBtn = root.querySelector('[data-wn-next]');
-        nextBtn.textContent = index === pages.length - 1 ? 'Done' : 'Next';
+        nextBtn.textContent = index === pages.length - 1 ? 'Done' : (page.intro ? 'Show me' : 'Next');
+        root.querySelector('.modal-content').classList.toggle('is-intro', !!page.intro);
         nextBtn.focus();
     }
 

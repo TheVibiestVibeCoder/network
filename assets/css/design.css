@@ -16976,3 +16976,55 @@ button.scope-rail:hover { background: var(--c-tint-3); }
     .wn-timeline { width: calc(100vw - 80px); }
     .wn-stage { height: 230px; }
 }
+
+
+/* What's new, its first page: the CRM's tiles settle into place, once. */
+.wn-intro {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 14px;
+}
+
+.wn-intro-mark {
+    width: 72px;
+    height: 72px;
+    overflow: visible;
+}
+
+.wn-tile {
+    stroke: var(--c-bg);
+    stroke-width: 1.2;
+    paint-order: stroke;
+    transform-box: fill-box;
+    transform-origin: center;
+    opacity: 0;
+    animation: wnTileIn 900ms var(--ease) forwards;
+}
+
+.wn-tile--blue  { fill: var(--c-accent);  --turn: -6deg; animation-delay: 0ms; }
+.wn-tile--green { fill: var(--c-success); --turn: 8deg;  animation-delay: 120ms; }
+.wn-tile--red   { fill: var(--c-danger);  --turn: 4deg;  animation-delay: 240ms; }
+.wn-tile--navy  { fill: var(--c-ink);     --turn: -7deg; animation-delay: 360ms; }
+
+.wn-intro-name {
+    color: var(--c-ink);
+    font-size: var(--t-xl);
+    letter-spacing: -0.02em;
+    opacity: 0;
+    animation: dsFadeIn 600ms var(--ease) 500ms forwards;
+}
+
+.wn-intro-name b { font-weight: 700; }
+
+@keyframes wnTileIn {
+    from { opacity: 0; transform: translateY(8px) rotate(0deg); }
+    to   { opacity: 1; transform: translateY(0) rotate(var(--turn)); }
+}
+
+.is-intro .wn-title { font-size: var(--t-xl); }
+
+@media (prefers-reduced-motion: reduce) {
+    .wn-tile, .wn-intro-name { animation: none; opacity: 1; }
+    .wn-tile { transform: rotate(var(--turn)); }
+}
