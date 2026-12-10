@@ -301,6 +301,21 @@ test('home: to-dos of every organisation a person may read, whatever the view', 
     $as['reader']->view('both');
 });
 
+test('home: projects assigned to somebody, of every organisation they may read, whatever the view', function () use ($as, $people, $db, $DC, $DA) {
+    foreach ([$DC, $DA] as $id) {
+        $db->prepare("UPDATE projects SET assigned_to = :a, assigned_to_name = 'Reader' WHERE id = :id")->execute(['a' => $people['reader'], 'id' => $id]);
+    }
+    $names = function (Browser $b) use ($people): array {
+        $n = array_column($b->get('/api/assign.php?action=workload&user=' . $people['reader'])['json']['data']['projects'] ?? [], 'name');
+        sort($n);
+        return $n;
+    };
+    $as['reader']->view('dc');
+    eq($names($as['reader']), ['Awareness Alpha', 'Consulting Alpha'], 'the reader, with the company in view');
+    eq($names($as['da']), ['Awareness Alpha'], 'the da member still sees only what they may read');
+    $as['reader']->view('both');
+});
+
 // =============================================================================
 // One record by id
 // =============================================================================

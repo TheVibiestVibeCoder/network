@@ -336,7 +336,7 @@ function handleWorkload(string $who): void
                  WHERE ot.project_id = projects.id AND ot.parent_todo_id IS NULL
                    AND ot.is_completed = 0) AS open_todos
          FROM projects
-         WHERE " . Project::activeStageSql() . " AND " . Rights::entitySql('entity') . " AND ",
+         WHERE " . Project::activeStageSql() . " AND " . Rights::entitySql('entity', true) . " AND ",
         'assigned_to',
         $isUnassigned,
         $target['id'],
@@ -521,7 +521,8 @@ function handleSummary(): void
                 . ' AND (project_id IS NULL OR project_id IN (SELECT id FROM projects WHERE ' . Rights::entitySql('entity', true) . '))';
         } elseif ($table === 'projects') {
             // Same rule as the workload list: only projects in an active stage.
-            $extra = ' AND ' . Project::activeStageSql() . ' AND ' . Rights::entitySql('entity');
+            // Like the to-dos: every organisation the person may read, whatever the view.
+            $extra = ' AND ' . Project::activeStageSql() . ' AND ' . Rights::entitySql('entity', true);
         } elseif ($table === 'bookkeeping_rows') {
             // Same rule as the workload list: a row with its invoice attached
             // is no longer work, whatever its assignee column still says.

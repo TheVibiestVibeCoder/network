@@ -428,7 +428,7 @@
                 <button type="button" class="home-project${isProposed(project) ? ' is-proposed' : ''}" data-workload-open="project" data-id="${project.id}">
                     <span class="home-project-bar" data-tone="${stage.tone}" title="${escapeHtml(stage.label)}"></span>
                     <span class="home-row-body">
-                        <span class="home-row-title">${escapeHtml(project.name || '')}${window.CRMScope ? window.CRMScope.chip(project.entity) : ''}${newTag('project', project.id)}${reviewMarks('project', project)}</span>
+                        <span class="home-row-title">${escapeHtml(project.name || '')}${window.CRMScope ? window.CRMScope.mark(project.entity) : ''}${newTag('project', project.id)}${reviewMarks('project', project)}</span>
                         ${context ? `<span class="home-row-context">${context}</span>` : ''}<span class="sr-only"> · ${escapeHtml(stage.label)}</span>
                     </span>
                     ${open ? `<span class="home-pill has-todos">${open + (open === 1 ? ' to-do' : ' to-dos')}</span>` : ''}
