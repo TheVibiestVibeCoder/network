@@ -348,6 +348,30 @@ test('projects.update with companies on a pending project changes them directly'
 });
 
 // =============================================================================
+// 2c. Organisation
+// =============================================================================
+
+test('projects.create takes org (default dc); projects.get names the organisation', function () {
+    $r = mcp('projects.create', ['name' => 'Verein Workshop', 'description' => 'Für den Verein', 'org' => 'da']);
+    eq(value("SELECT entity FROM projects WHERE id = :id", ['id' => $r['project_id']]), 'da', 'da');
+    $r = mcp('projects.create', ['name' => 'Firma Workshop', 'description' => 'Für die Firma']);
+    eq(value("SELECT entity FROM projects WHERE id = :id", ['id' => $r['project_id']]), 'dc', 'default dc');
+    eq(mcp('projects.get', ['project_id' => 2])['project']['entity'], 'da', 'projects.get names it');
+    ok(str_contains(refused('projects.create', ['name' => 'X', 'description' => 'Y', 'org' => 'zz']), 'org must be one of'), 'bad org');
+});
+
+test('todos.list with org: that organisation\'s project to-dos and the contacts\' own', function () {
+    mcp('todos.create', ['title' => 'Schulen anschreiben', 'project_id' => 2]);
+    $da = array_column(mcp('todos.list', ['org' => 'da'])['todos'], 'title');
+    ok(in_array('Schulen anschreiben', $da, true), 'da project to-do');
+    ok(!in_array('Bericht schreiben', $da, true), 'no dc project to-do');
+    ok(in_array('Anrufen', $da, true), 'contact to-do');
+    $dc = mcp('todos.list', ['org' => 'dc'])['todos'];
+    ok(!in_array('Schulen anschreiben', array_column($dc, 'title'), true), 'not under dc');
+    eq(mcp('todos.list', ['project_id' => 2])['todos'][0]['project_org'], 'da', 'to-dos say the project\'s organisation');
+});
+
+// =============================================================================
 
 $failed = 0;
 foreach ($results as [$name, $passed, $message]) {

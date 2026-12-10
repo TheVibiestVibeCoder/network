@@ -588,7 +588,9 @@ final class McpService
     private function todosList(array $p): array
     {
         $limit = $this->limit($p, 50, 200);
-        $where = ['t.parent_todo_id IS NULL'];
+        // Project to-dos only of the organisation in view ("org"), as the
+        // to-do list shows them; a contact's own to-dos are everybody's.
+        $where = ['t.parent_todo_id IS NULL', '(t.project_id IS NULL OR ' . Rights::entitySql('p.entity') . ')'];
         $params = [];
 
         $status = $this->str($p, 'status', 16) ?? 'open';
@@ -640,7 +642,7 @@ final class McpService
 
         $stmt = $this->db->prepare("
             SELECT t.id, t.title, t.description, t.due_date, t.priority, t.is_completed,
-                   t.contact_id, c.name AS contact_name, t.project_id, p.name AS project_name,
+                   t.contact_id, c.name AS contact_name, t.project_id, p.name AS project_name, p.entity AS project_org,
                    t.assigned_to, t.assigned_to_name, t.review_status, t.created_by_name
             FROM todos t
             LEFT JOIN contacts c ON c.id = t.contact_id
@@ -712,6 +714,7 @@ final class McpService
         unset($pdf);
 
         return [
+            'org' => Rights::moneyEntity() ?? Rights::DEFAULT_ENTITY,
             'explanation' => 'Invoice PDFs in the bookkeeping drop zone, not yet filed on a bank entry. "invoice" is what the CRM '
                 . 'read from the PDF (issuer, number, dates, net, VAT, gross); amounts as on the invoice.',
             'pdfs' => $pdfs,
@@ -859,6 +862,7 @@ final class McpService
         }
 
         return [
+            'org' => Rights::moneyEntity() ?? Rights::DEFAULT_ENTITY,
             'explanation' => 'Bank entries as imported into Bookkeeping: + money in, - money out, as the bank booked it (gross). '
                 . '"vat" is the VAT share the matched invoice gives the entry (+ comes back, - is owed). "needs_invoice" = no '
                 . 'invoice filed yet. "vat_quarter" marks a payment to or from the tax office. Excluded entries (own transfers, '
@@ -893,6 +897,7 @@ final class McpService
         $dates = array_column($in['transactions'], 'date');
 
         return [
+            'org' => Rights::moneyEntity() ?? Rights::DEFAULT_ENTITY,
             'today' => $today,
             'note' => 'Costs are entered net, like the projects\' amounts; the balance is what is in the account. A recurring cost '
                 . 'falls every interval_months from start_month (until end_month) on its day (31 = the last day of the month). '
@@ -974,6 +979,7 @@ final class McpService
         $counted = array_values(array_filter($plan['income'], fn($x) => $x['counted']));
 
         return [
+            'org' => Rights::moneyEntity() ?? Rights::DEFAULT_ENTITY,
             'today' => $in['today'],
             'months' => $months,
             'scenario' => [
