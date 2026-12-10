@@ -116,13 +116,20 @@
     /** A clean top for an axis and its steps: 0 to max in 2 to 5 steps. */
     function scale(max, steps) {
         const top = Math.max(max, 1);
-        const raw = top / (steps || 4);
-        const mag = Math.pow(10, Math.floor(Math.log10(raw)));
-        const step = [1, 2, 2.5, 5, 10].map(f => f * mag).find(s => s >= raw) || 10 * mag;
-        const ticks = [];
-        for (let v = 0; v <= top + step * 0.001; v += step) ticks.push(v);
-        if (ticks[ticks.length - 1] < top) ticks.push(ticks[ticks.length - 1] + step);
-        return { max: ticks[ticks.length - 1], ticks };
+        const build = n => {
+            const raw = top / n;
+            const mag = Math.pow(10, Math.floor(Math.log10(raw)));
+            const step = [1, 2, 2.5, 5, 10].map(f => f * mag).find(s => s >= raw) || 10 * mag;
+            const ticks = [];
+            for (let v = 0; v <= top + step * 0.001; v += step) ticks.push(v);
+            if (ticks[ticks.length - 1] < top) ticks.push(ticks[ticks.length - 1] + step);
+            return { max: ticks[ticks.length - 1], ticks };
+        };
+        // One line more when it brings the top closer to the data (22 days:
+        // 0-10-20-30 rather than 0-20-40); otherwise the fewer lines.
+        const few = build(steps || 4);
+        const more = build((steps || 4) + 1);
+        return more.max < few.max ? more : few;
     }
 
     /** Text on a coloured block: white on a dark one, navy on a light one. */
