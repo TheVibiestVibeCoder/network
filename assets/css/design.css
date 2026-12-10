@@ -14830,9 +14830,9 @@ textarea.form-input:focus,
 /* Small multiples of bars */
 .ins-mini { display: grid; grid-template-columns: 104px minmax(0, 1fr); align-items: end; margin-top: 18px; }
 .ins-mini-l { font-size: var(--t-sm); color: var(--c-ink-2); padding-bottom: 2px; }
-.ins-mini .ins-plot { height: 64px; }
-.ins-mini-gap { height: 6px; }
-.ins-mini + .ins-mini-gap + .ins-mini { margin-bottom: 28px; }
+/* New projects per month, alone in the card: a little taller, the months under it. */
+.ins-mini { margin-bottom: 28px; }
+.ins-mini .ins-plot { height: 110px; }
 
 /* From lead to order: a sankey, each block stacked - on, open, archived */
 .ins-sk-wrap { overflow-x: auto; }

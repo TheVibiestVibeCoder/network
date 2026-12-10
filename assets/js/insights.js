@@ -348,20 +348,17 @@
 
     function inflowCard(list) {
         if (!list.length) return card('ins-span-12', head('Inflow'), empty('Nothing in this period yet.'));
-        const sc = Math.max.apply(null, list.map(x => Math.max(x.leads, x.offers)).concat([1]));
+        const sc = Math.max.apply(null, list.map(x => x.leads).concat([1]));
         const n = list.length;
         const every = n > 12 ? Math.ceil(n / 12) : 1;
         const last3 = list.slice(-3);
         const before = list.slice(-6, -3);
         const s = (arr, k) => arr.reduce((t, x) => t + x[k], 0);
         const note = before.length === 3
-            ? `Last 3 months: <b>${plural(s(last3, 'leads'), 'new project', 'new projects')} and ${plural(s(last3, 'offers'), 'offer', 'offers')}</b>, against ${s(before, 'leads')} and ${s(before, 'offers')} in the 3 before.`
+            ? `Last 3 months: <b>${plural(s(last3, 'leads'), 'new project', 'new projects')}</b>, against ${s(before, 'leads')} in the 3 before.`
             : '';
         const leads = x => ({ title: 'New projects', when: monthName(x.month), sections: [{ q: { what: 'deals', by: 'created', range: range(x.month + '-01', IC.lastDay(x.month)) } }] });
-        const offers = x => ({ title: 'Offers sent', when: monthName(x.month), sections: [{ q: { what: 'deals', by: 'offer', range: range(x.month + '-01', IC.lastDay(x.month)) } }] });
-        const body = `${miniBars(list, 'leads', sc, 'New projects', '', leads)}
-            <div class="ins-mini-gap"></div>
-            ${miniBars(list, 'offers', sc, 'Offers sent', xLabels(list.map((x, i) => ({ left: P((i + 0.5) / n), label: n > 12 ? monthLabel(x.month) + ' ' + x.month.slice(2, 4) : monthLabel(x.month) })).filter((x, i) => i % every === 0)), offers)}`;
+        const body = miniBars(list, 'leads', sc, 'New projects', xLabels(list.map((x, i) => ({ left: P((i + 0.5) / n), label: n > 12 ? monthLabel(x.month) + ' ' + x.month.slice(2, 4) : monthLabel(x.month) })).filter((x, i) => i % every === 0)), leads);
         return card('ins-span-12', head('Inflow'), body, note);
     }
 
