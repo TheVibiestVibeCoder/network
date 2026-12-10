@@ -268,6 +268,7 @@
             }
             const desc = { title: monthName(x.month), sections };
             return `<span class="ins-xcol" style="left:${P(i / n)};width:${P(1 / n)}" title="${esc(monthName(x.month) + ': ' + money(x.value) + (c.prev && c.prev[i] ? ' (' + prevName + ': ' + money(c.prev[i].value) + ')' : ''))}"${act(desc)}>
+                <span class="ins-xline" style="left:${P(x.x - i)}"></span>
                 <span class="ins-xdot" style="left:${P(x.x - i)};top:${P(1 - Math.max(0, x.value) / sc.max)}"></span></span>`;
         }).join('');
         const body = !last ? empty('No invoices in this period.') : `

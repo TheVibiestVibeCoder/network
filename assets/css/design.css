@@ -16005,7 +16005,10 @@ button.fin-sc-dot:focus-visible {
 
 /* Revenue added up: a month is a column; under the pointer it tints, its point shows. */
 .ins-xcol { position: absolute; top: 0; bottom: 0; z-index: 1; border-radius: var(--r-sm); }
-.ins-xcol:is(:hover, .is-picked, :focus-visible) { background: color-mix(in srgb, var(--c-accent) 7%, transparent); }
+/* The whole month is the column to click; marked is only where its figure
+   stands - the end of the month - with a thin line through the point. */
+.ins-xline { position: absolute; top: 0; bottom: 0; width: 1px; transform: translateX(-50%); background: color-mix(in srgb, var(--c-accent) 35%, transparent); opacity: 0; pointer-events: none; }
+.ins-xcol:is(:hover, .is-picked, :focus-visible) .ins-xline { opacity: 1; }
 .ins-xdot { position: absolute; width: 10px; height: 10px; border-radius: 50%; transform: translate(-50%, -50%); background: var(--c-accent); box-shadow: 0 0 0 2px var(--c-surface); opacity: 0; pointer-events: none; }
 .ins-xcol:is(:hover, .is-picked, :focus-visible) .ins-xdot { opacity: 1; }
 
