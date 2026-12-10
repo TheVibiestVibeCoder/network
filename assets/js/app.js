@@ -4749,14 +4749,50 @@
         return window.CRMScope ? window.CRMScope.chip(project.entity) : '';
     }
 
+    /**
+     * Under a project's name, where the customer used to stand (the name
+     * mostly says what it is about): its product in full - or, with the
+     * list grouped by product, its stage.
+     */
     function titleTag(project) {
         if (state.projectSortField === 'product') {
             const stage = project.stage || 'Lead';
-            return `<span class="title-tag is-stage stage-${escapeHtml(stage.toLowerCase().replace(/ /g, '-'))}" title="${escapeHtml(window.CRMFormat.stage(stage))}">${escapeHtml(window.CRMFormat.stage(stage))}</span>`;
+            return `<span class="title-tag is-stage stage-${escapeHtml(stage.toLowerCase().replace(/ /g, '-'))}">${escapeHtml(window.CRMFormat.stage(stage))}</span>`;
         }
         if (!project.product) return '';
-        const short = window.CRMProducts ? window.CRMProducts.short(project.product) : project.product;
-        return `<span class="title-tag" data-product="${escapeHtml(project.product)}" title="${escapeHtml(project.product)}">${escapeHtml(short)}</span>`;
+        return `<span class="title-tag" data-product="${escapeHtml(project.product)}">${escapeHtml(project.product)}</span>`;
+    }
+
+    /** Claude's mark, as the sidebar draws it (index.php): read from there, kept in one place. */
+    function claudeLogo() {
+        if (claudeLogo.path === undefined) {
+            const path = document.querySelector('.nav-icon--claude path');
+            claudeLogo.path = path ? path.getAttribute('d') : '';
+        }
+        return claudeLogo.path
+            ? `<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="${claudeLogo.path}"/></svg>`
+            : '';
+    }
+
+    /**
+     * What Claude has waiting on a project, as one small chip: its mark and
+     * "NEW" for a project it proposed, its mark and how many for changes it
+     * proposes to one that exists. Deciding happens in the project's sheet.
+     */
+    function claudeChip(project) {
+        if (project.review_status === 'pending') {
+            return `<span class="claude-chip" title="Proposed by Claude - not accepted yet">${claudeLogo()}<span>NEW</span></span>`;
+        }
+        const count = Array.isArray(project.pending_changes) ? project.pending_changes.length : 0;
+        if (count === 0) return '';
+        const words = count === 1 ? 'a change' : count + ' changes';
+        return `<span class="claude-chip" title="Claude proposes ${words} here - open it to accept or reject" aria-label="Claude proposes ${words}">${claudeLogo()}<span>${count}</span></span>`;
+    }
+
+    /** The line under the name: the tag and Claude's chip; nothing when there is neither. */
+    function projectSubline(project) {
+        const parts = titleTag(project) + claudeChip(project);
+        return parts ? `<p class="project-card-sub">${parts}</p>` : '';
     }
 
     /** Projects as cards in a grid, or as rows of one list - per state.projectView. */
@@ -4925,10 +4961,8 @@
                      aria-label="${escapeHtml(project.name)}">
                 <div class="project-card-head">
                     <div class="project-card-title-wrap">
-                        <h3 class="project-card-title">${escapeHtml(project.name)}${titleTag(project)}</h3>
-                        ${project.company ? `<p class="project-card-company">${escapeHtml(project.company)}</p>` : ''}
-                        ${isProposed ? `<div class="project-card-review">${reviewBadge(project)}</div>` : ''}
-                        ${!isProposed && reviewChangeBadge(project, 'project') ? `<div class="project-card-review">${reviewChangeBadge(project, 'project')}</div>` : ''}
+                        <h3 class="project-card-title">${escapeHtml(project.name)}</h3>
+                        ${projectSubline(project)}
                     </div>
                     <div class="project-card-corner">${claudeSlot(project)}${entityMark(project)}</div>
                 </div>
@@ -4958,15 +4992,12 @@
             : null;
         const chance = Number.isFinite(chanceRaw) ? Math.round(Math.max(0, Math.min(100, chanceRaw))) : null;
         const isProposed = project.review_status === 'pending';
-        const badge = isProposed ? reviewBadge(project) : reviewChangeBadge(project, 'project');
 
         return `
             <article class="project-row${isProposed ? ' is-proposed' : ''}" data-id="${project.id}" tabindex="0" role="button"
                      aria-label="${escapeHtml(project.name)}">
                 <div class="project-row-main">
-                    <span class="project-row-title">${escapeHtml(project.name)}</span>${titleTag(project)}
-                    ${project.company ? `<span class="project-row-company">${escapeHtml(project.company)}</span>` : ''}
-                    ${badge}
+                    <span class="project-row-title">${escapeHtml(project.name)}</span>${titleTag(project)}${claudeChip(project)}
                 </div>
                 <div class="project-row-when">${projectTimelineMarkup(project, isComplete)}</div>
                 <span class="project-row-budget${value ? '' : ' is-empty'}">${escapeHtml(value || 'No budget')}</span>
@@ -5093,6 +5124,7 @@
      * Editing and a new project show every section, as before.
      */
     let projectSectionWatch = null;
+    const ICON_PLUS_SMALL = '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>';
 
     function syncProjectSections() {
         const modal = elements.projectOverviewModal;
@@ -5117,7 +5149,7 @@
             // Only offered where something can be added (appointments need the right to).
             const add = section.querySelector('.ov-add-btn');
             if (tucked && !(add && add.hidden)) {
-                offers.push(`<button type="button" class="ov-add-btn" data-add-section="${escapeHtml(list.id)}">${escapeHtml(section.getAttribute('data-empty-section'))}</button>`);
+                offers.push(`<button type="button" class="ov-add-btn" data-add-section="${escapeHtml(list.id)}">${ICON_PLUS_SMALL}${escapeHtml(section.getAttribute('data-empty-section'))}</button>`);
             }
         });
         const html = offers.join('');
