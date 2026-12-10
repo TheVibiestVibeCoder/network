@@ -4744,7 +4744,7 @@
      * full name in the tooltip - or, while the projects are grouped by
      * product, its stage, as the group heading names the product already.
      */
-    /** Whose project (DC / DA), while both organisations are in view - under the assignee's face on a card, beside it in a row. */
+    /** Whose project, while both organisations are in view: the association's carry "DA", in the line of marks under the name. */
     function entityMark(project) {
         return window.CRMScope ? window.CRMScope.chip(project.entity) : '';
     }
@@ -4789,9 +4789,9 @@
         return `<span class="claude-chip" title="Claude proposes ${words} here - open it to accept or reject" aria-label="Claude proposes ${words}">${claudeLogo()}<span>${count}</span></span>`;
     }
 
-    /** The line under the name: the tag and Claude's chip; nothing when there is neither. */
+    /** The line under the name: the tag, whose project it is, Claude's chip; nothing when there is none of them. */
     function projectSubline(project) {
-        const parts = titleTag(project) + claudeChip(project);
+        const parts = titleTag(project) + entityMark(project) + claudeChip(project);
         return parts ? `<p class="project-card-sub">${parts}</p>` : '';
     }
 
@@ -4964,7 +4964,7 @@
                         <h3 class="project-card-title">${escapeHtml(project.name)}</h3>
                         ${projectSubline(project)}
                     </div>
-                    <div class="project-card-corner">${claudeSlot(project)}${entityMark(project)}</div>
+                    ${claudeSlot(project)}
                 </div>
                 <div class="project-card-bottom">
                     <div class="project-card-foot">
@@ -4997,7 +4997,7 @@
             <article class="project-row${isProposed ? ' is-proposed' : ''}" data-id="${project.id}" tabindex="0" role="button"
                      aria-label="${escapeHtml(project.name)}">
                 <div class="project-row-main">
-                    <span class="project-row-title">${escapeHtml(project.name)}</span>${titleTag(project)}${claudeChip(project)}
+                    <span class="project-row-title">${escapeHtml(project.name)}</span>${titleTag(project)}${entityMark(project)}${claudeChip(project)}
                 </div>
                 <div class="project-row-when">${projectTimelineMarkup(project, isComplete)}</div>
                 <span class="project-row-budget${value ? '' : ' is-empty'}">${escapeHtml(value || 'No budget')}</span>
@@ -5005,7 +5005,7 @@
                 <span class="project-row-chance">${chance !== null && !isComplete
                     ? `<span class="project-chance-ring" style="--chance:${chance}" aria-hidden="true"></span>${chance}%`
                     : ''}</span>
-                <span class="project-row-assignee">${entityMark(project)}${claudeSlot(project)}</span>
+                <span class="project-row-assignee">${claudeSlot(project)}</span>
             </article>
         `;
     }
