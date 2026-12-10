@@ -16198,6 +16198,24 @@ details.bk-import-fields[open] .bk-import-fields-act { visibility: hidden; }
 
 .project-row-assignee { align-items: center; gap: 8px; }
 
+/* With the mark beside it the last column holds both: the mark and the face.
+   The same width on every row, with or without a face, so the columns line up. */
+.project-row:has(.project-row-assignee > .entity-chip) {
+    grid-template-columns: minmax(0, 2.4fr) minmax(0, 1.7fr) minmax(110px, 0.9fr) minmax(0, 1.3fr) 60px 64px;
+}
+
+@media (max-width: 900px) {
+    .project-row:has(.project-row-assignee > .entity-chip) {
+        grid-template-columns: minmax(0, 1fr) auto 52px 64px;
+    }
+}
+
+@media (max-width: 480px) {
+    .project-row:has(.project-row-assignee > .entity-chip) {
+        grid-template-columns: minmax(0, 1fr) auto 64px;
+    }
+}
+
 .home-row-title .entity-chip,
 .ptl-name .entity-chip,
 .todo-group-title-wrap .entity-chip {
