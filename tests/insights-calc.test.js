@@ -328,6 +328,14 @@
         const only = IC.drill(data, { what: 'customers', range: y26, customers: [keys[1]] });
         eq(only.items.map(c => c.name), ['Alpha GmbH'], 'only the customers asked for (a ring\'s rest)');
         eq(only.total, custs.items[1].net, 'their total');
+        const bySector = IC.drill(data, { what: 'invoices', range: y26 }).items;
+        const sectorOf = id => { const c = id ? data.companyById.get(id) : null; return c && c.sector ? c.sector : null; };
+        const aSector = bySector.map(i => sectorOf(i.companyId)).find(Boolean);
+        if (aSector) {
+            const inSector = IC.drill(data, { what: 'customers', range: y26, sector: aSector });
+            eq(inSector.total, IC.drill(data, { what: 'invoices', range: y26, sector: aSector }).total, 'a sector\'s customers add up to its invoices');
+            eq(inSector.items.length > 0, true, 'a sector has customers');
+        }
     });
 
     // ------------------------------------------------------------------

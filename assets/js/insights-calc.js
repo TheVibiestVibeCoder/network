@@ -1058,7 +1058,7 @@
      *                 minRank, rank, product, order }
      *               → [{ id, live, name, product, budget, outcome, stageNow,
      *                    created, decidedAt, companies }]
-     *   'customers' { range, which: 'all' | 'new' | 'returning' | 'again', prev, customers? (only these keys) }
+     *   'customers' { range, which: 'all' | 'new' | 'returning' | 'again', prev, customers? (only these keys), sector? (only its companies) }
      *               → [{ key, name, companyId, net, share, isNew }]
      * Returns { what, items, total } - total the net of the invoices or
      * customers, the budgets of the deals.
@@ -1122,7 +1122,7 @@
             const items = list.map(c => Object.assign({}, c, {
                 isNew: (firsts.get(c.key) || '') >= q.range.start,
                 share: total > 0 ? c.net / total : null
-            })).filter(c => !q.customers || q.customers.includes(c.key)).filter(c => q.which === 'new' ? c.isNew
+            })).filter(c => (!q.customers || q.customers.includes(c.key)) && (!q.sector || sectorOfCompany(data, c.companyId) === q.sector)).filter(c => q.which === 'new' ? c.isNew
                 : q.which === 'returning' ? !c.isNew
                     : q.which === 'again' ? !!before && before.has(c.key)
                         : true);

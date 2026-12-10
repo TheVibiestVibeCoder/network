@@ -752,7 +752,8 @@
         const vs = p.prev ? (p.kind === 'year' ? (p.year - 1) + (p.running ? ' to the same day' : '') : 'the 12 months before') : '';
         const own = s.rows.length <= SLICES.length + 1 ? s.rows.length : SLICES.length;
         const pr = periodRange();
-        const ofSector = r => ({ title: r.name, sections: [{ q: { what: 'invoices', range: pr, sector: r.name } }] });
+        // Clicked: the sector's customers with what each brought in, plain as the customers' popup.
+        const ofSector = r => ({ title: r.name, sections: [{ q: { what: 'customers', range: pr, sector: r.name, plain: true } }] });
         const slice = (r, color) => Object.assign({}, r, { color, after: p.prev ? changeOf(r) : '', drill: ofSector(r) });
         const slices = s.rows.slice(0, Math.min(own, SLICES.length)).map((r, i) => slice(r, SLICES[i]));
         const others = s.rows.slice(slices.length);
