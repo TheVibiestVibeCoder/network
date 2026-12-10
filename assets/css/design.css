@@ -16525,3 +16525,13 @@ button.scope-rail:hover { background: var(--c-tint-3); }
     [data-fin-inv-remind], [data-fin-suggest-edit]) {
     pointer-events: none;
 }
+
+/* A face without a picture (the initials): no ring around it, and exactly
+   as large as a picture is - the chip's border stays as clear space, as it
+   does around a photo. */
+.assignee-chip:not(.has-photo),
+#projectsView .project-card .assignee-chip:not(.has-photo) {
+    border-color: transparent;
+    background-clip: padding-box;
+    box-shadow: none;
+}
