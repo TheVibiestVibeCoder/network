@@ -719,7 +719,7 @@
             <article class="fin-kpi fin-kpi--year${open ? ' is-open' : ''}">
                 <span class="fin-kpi-label">Net result YTD</span>
                 <span class="fin-kpi-value ${tone(y.actual)}">${esc(signed(y.actual))}</span>
-                <span class="fin-kpi-sub">Jan 1 – ${esc(dayName(todayIso()))}, without VAT</span>
+                <span class="fin-kpi-sub">Jan 1 – ${esc(dayName(todayIso()))}</span>
                 ${open ? tiles([
                     { label: `Projected ${y.year}`, scenario: true, value: signed(y.projected), valueCls: tone(y.projected), tone: tone(y.projected),
                         sub: 'at year end', title: 'Where the year ends: the result so far plus what the plan nets until December' },
