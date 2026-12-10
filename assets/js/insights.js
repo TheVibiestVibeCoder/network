@@ -334,32 +334,49 @@
         return `<div class="ins-mix-row"><span class="ins-mix-y">${esc(label)}</span><div class="ins-mix-bar" role="group" aria-label="${esc(label + ': ' + mix.parts.map(x => x.name + ' ' + pct(x.share)).join(', '))}">${segs}</div><span class="ins-mix-t">${esc(money(mix.total))}</span></div>`;
     }
 
-    function miniBars(list, key, sc, label, below, drillOf) {
-        const n = list.length;
-        const lastIndex = n - 1;
-        return `<div class="ins-mini"><span class="ins-mini-l">${esc(label)}</span>
-            <div class="ins-plot" role="group" aria-label="${esc(label + ' per month')}">
-                <span class="ins-gl is-base" style="top:100%"></span>
-                ${list.map((x, i) => `<span class="ins-col${i >= n - 3 ? '' : ' is-prev'}" style="left:${P((i + 0.5) / n)};height:${P(x[key] / sc)};width:${n > 14 ? 8 : 16}px" title="${esc(monthLabel(x.month) + ' ' + x.month.slice(0, 4) + ': ' + x[key])}"${x[key] && drillOf ? act(drillOf(x)) : ''}></span>`).join('')}
-                ${n ? `<span class="ins-cap" style="left:${P((lastIndex + 0.5) / n)};bottom:${P(list[lastIndex][key] / sc)}">${list[lastIndex][key]}</span>` : ''}
-                ${below || ''}
-            </div></div>`;
-    }
+    // What became of a month's new projects, bottom to top: the surest first.
+    const OUTCOMES = [
+        ['won', 'Won', 'var(--c-success)'],
+        ['open', 'Open', 'var(--c-accent)'],
+        ['lost', 'Lost', 'var(--c-danger)'],
+        ['unclear', 'Archived', 'var(--c-ink-4)']
+    ];
 
+    /**
+     * New projects per month (Sales): one column a month, stacked by what
+     * became of them - won, still open, lost, archived - with its number on
+     * top. A column opens the month's new projects.
+     */
     function inflowCard(list) {
-        if (!list.length) return card('ins-span-12', head('Inflow'), empty('Nothing in this period yet.'));
-        const sc = Math.max.apply(null, list.map(x => x.leads).concat([1]));
+        if (!list.some(x => x.leads)) return card('ins-span-12', head('New projects'), empty('No new projects in this period.'));
         const n = list.length;
+        const sc = scale(Math.max.apply(null, list.map(x => x.leads).concat([1])), 3);
         const every = n > 12 ? Math.ceil(n / 12) : 1;
         const last3 = list.slice(-3);
         const before = list.slice(-6, -3);
-        const s = (arr, k) => arr.reduce((t, x) => t + x[k], 0);
+        const s = arr => arr.reduce((t, x) => t + x.leads, 0);
         const note = before.length === 3
-            ? `Last 3 months: <b>${plural(s(last3, 'leads'), 'new project', 'new projects')}</b>, against ${s(before, 'leads')} in the 3 before.`
+            ? `Last 3 months: <b>${plural(s(last3), 'new project', 'new projects')}</b>, against ${s(before)} in the 3 before.`
             : '';
-        const leads = x => ({ title: 'New projects', when: monthName(x.month), sections: [{ q: { what: 'deals', by: 'created', range: range(x.month + '-01', IC.lastDay(x.month)) } }] });
-        const body = miniBars(list, 'leads', sc, 'New projects', xLabels(list.map((x, i) => ({ left: P((i + 0.5) / n), label: n > 12 ? monthLabel(x.month) + ' ' + x.month.slice(2, 4) : monthLabel(x.month) })).filter((x, i) => i % every === 0)), leads);
-        return card('ins-span-12', head('Inflow'), body, note);
+        const drill = x => ({ title: 'New projects', when: monthName(x.month), sections: [{ q: { what: 'deals', by: 'created', range: range(x.month + '-01', IC.lastDay(x.month)) } }] });
+        const width = n > 14 ? 10 : n > 8 ? 22 : 30;
+        const cols = list.map((x, i) => {
+            if (!x.leads) return '';
+            const here = OUTCOMES.filter(([key]) => x[key] > 0);
+            const parts = here.map(([key, , color]) => `<span class="ins-stack-part" style="flex-grow:${x[key]};background:${color}"></span>`).join('');
+            const tip = monthName(x.month) + ': ' + plural(x.leads, 'new project', 'new projects') + ' (' + here.map(([key, word]) => x[key] + ' ' + word.toLowerCase()).join(', ') + ')';
+            return `<span class="ins-stack" style="left:${P((i + 0.5) / n)};height:${P(x.leads / sc.max)};width:${width}px" title="${esc(tip)}"${act(drill(x))}>${parts}</span>
+                <span class="ins-cap" style="left:${P((i + 0.5) / n)};bottom:${P(x.leads / sc.max)}">${x.leads}</span>`;
+        }).join('');
+        const body = `<div class="ins-chart">
+                <div class="ins-plot" style="height:200px" role="group" aria-label="New projects per month">
+                    ${grid(sc, String)}
+                    ${cols}
+                    ${xLabels(list.map((x, i) => ({ left: P((i + 0.5) / n), label: n > 12 ? monthLabel(x.month) + ' ' + x.month.slice(2, 4) : monthLabel(x.month) })).filter((x, i) => i % every === 0))}
+                </div>
+            </div>`;
+        const shown = OUTCOMES.filter(([key]) => list.some(x => x[key] > 0));
+        return card('ins-span-12', head('New projects', '', legend(shown.map(([, word, color]) => [lk(color), word]))), body, note);
     }
 
     function renderOverview(parts) {
@@ -367,8 +384,7 @@
             ${overviewKpis(parts.kpis)}
             ${revenueCard(parts.cumulative)}
             ${quartersCard(parts.quarters)}
-            ${productCard(parts.byProduct, parts.mix)}
-            ${inflowCard(parts.inflow)}`;
+            ${productCard(parts.byProduct, parts.mix)}`;
     }
 
     // ------------------------------------------------------------------
@@ -552,7 +568,8 @@
     }
 
     function renderSales(parts) {
-        return `${funnelCard(parts.funnel)}
+        return `${inflowCard(parts.inflow)}
+            ${funnelCard(parts.funnel)}
             ${orderSizeCard(parts.orderSizes)}`;
     }
 

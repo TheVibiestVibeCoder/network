@@ -14828,11 +14828,10 @@ textarea.form-input:focus,
 .ins-mseg.is-dark { color: #1C3258; }
 
 /* Small multiples of bars */
-.ins-mini { display: grid; grid-template-columns: 104px minmax(0, 1fr); align-items: end; margin-top: 18px; }
-.ins-mini-l { font-size: var(--t-sm); color: var(--c-ink-2); padding-bottom: 2px; }
-/* New projects per month, alone in the card: a little taller, the months under it. */
-.ins-mini { margin-bottom: 28px; }
-.ins-mini .ins-plot { height: 110px; }
+/* New projects per month: a column stacked by what became of them, 1px apart. */
+.ins-stack { position: absolute; bottom: 0; display: flex; flex-direction: column-reverse; gap: 1px; transform: translateX(-50%); border-radius: 4px 4px 0 0; overflow: hidden; }
+.ins-stack-part { flex-basis: 0; min-height: 3px; }
+#insPage .ins-stack[data-drill]:is(:hover, .is-picked) { filter: brightness(1.1) saturate(1.05); }
 
 /* From lead to order: a sankey, each block stacked - on, open, archived */
 .ins-sk-wrap { overflow-x: auto; }
@@ -14947,7 +14946,6 @@ textarea.form-input:focus,
 @media (max-width: 640px) {
     .ins-gr { grid-template-columns: minmax(0, 1fr) 56px; row-gap: 6px; }
     .ins-gr-n { grid-column: 1 / -1; }
-    .ins-mini { grid-template-columns: 84px minmax(0, 1fr); }
     .ins-mix-row { grid-template-columns: 56px minmax(0, 1fr) 64px; }
 }
 

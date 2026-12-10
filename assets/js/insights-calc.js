@@ -515,9 +515,13 @@
         const months = p.months.filter(m => m + '-01' <= p.end);
         return months.map(m => {
             const range = { start: m + '-01', end: lastDay(m) };
+            const fresh = data.deals.filter(d => within(d.created, range));
+            const count = outcome => fresh.filter(d => d.outcome === outcome).length;
             return {
                 month: m,
-                leads: data.deals.filter(d => within(d.created, range)).length,
+                leads: fresh.length,
+                // What became of them: won, still open, lost, or archived without a loss reason.
+                won: count('won'), open: count('open'), lost: count('lost'), unclear: count('unclear'),
                 offers: data.deals.filter(d => within(d.reachedAt[2], range)).length
             };
         });
