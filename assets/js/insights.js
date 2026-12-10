@@ -324,12 +324,12 @@
     }
 
     function mixRow(label, mix, within) {
-        let at = 0;
+        // The segments share the bar by their share (flex-grow); a small one
+        // keeps a narrow stripe of its own instead of a sliver (design.css).
         const segs = mix.parts.map(part => {
             const color = part.color || NONE_TONE;
-            const html = `<span class="ins-mseg ${part.color ? inkOn(part.color) : 'is-dark'}" style="left:calc(${P(at)} + 1px);width:calc(${P(part.share)} - 2px);background:${color}" title="${esc(part.name + ': ' + pct(part.share) + ' (' + money(part.net) + ')')}"${act({ title: part.name, when: label, sections: [{ q: { what: 'invoices', range: within, product: part.name } }] })}>${part.share >= 0.08 ? esc(pct(part.share)) : ''}</span>`;
-            at += part.share;
-            return html;
+            const labelled = part.share >= 0.08;
+            return `<span class="ins-mseg ${part.color ? inkOn(part.color) : 'is-dark'}${labelled ? '' : ' is-thin'}" style="flex-grow:${part.share.toFixed(4)};background:${color}" title="${esc(part.name + ': ' + pct(part.share) + ' (' + money(part.net) + ')')}"${act({ title: part.name, when: label, sections: [{ q: { what: 'invoices', range: within, product: part.name } }] })}>${labelled ? esc(pct(part.share)) : ''}</span>`;
         }).join('');
         return `<div class="ins-mix-row"><span class="ins-mix-y">${esc(label)}</span><div class="ins-mix-bar" role="group" aria-label="${esc(label + ': ' + mix.parts.map(x => x.name + ' ' + pct(x.share)).join(', '))}">${segs}</div><span class="ins-mix-t">${esc(money(mix.total))}</span></div>`;
     }
