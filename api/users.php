@@ -194,6 +194,32 @@ function handleUpdate(User $model, ?int $id, string $action): void
         respondError('Invalid request body.', 400);
     }
 
+    // --- One right (includes/Rights.php): { right, level } -----------------
+    if (array_key_exists('right', $input)) {
+        $right = (string) $input['right'];
+        $level = (string) ($input['level'] ?? '');
+        if (!$model->setRight($id, $right, $level)) {
+            respondError('That right or level is not valid.', 422);
+        }
+        $updated = $model->getById($id);
+        $labels = [
+            'projects_dc' => 'Projekte Disinfo Consulting',
+            'projects_da' => 'Projekte Disinfo Awareness',
+            'finance' => 'Finanzen',
+            'bookkeeping' => 'Buchhaltung',
+            'calendar' => 'Teamkalender',
+            'claude' => 'Claude-Integration',
+        ];
+        $levels = ['none' => 'kein Zugriff', 'read' => 'lesen', 'write' => 'lesen und schreiben'];
+        if (in_array($right, ['bookkeeping', 'claude'], true)) {
+            $levels['write'] = 'freigegeben';
+        }
+        logAccountEvent('updated', $updated, 'Rechte ' . $updated['name'] . ': ' . $labels[$right] . ' - ' . $levels[$level]);
+
+        echo json_encode(['success' => true, 'data' => $updated]);
+        return;
+    }
+
     // --- Meeting assistant (test): permission to use it --------------------
     if (array_key_exists('can_meeting', $input)) {
         $allowed = (bool) $input['can_meeting'];

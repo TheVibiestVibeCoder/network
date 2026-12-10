@@ -56,8 +56,8 @@ class ProjectArchive
 
         $project = $rows['projects'][0];
         $db->prepare('
-            INSERT INTO deleted_projects (project_id, name, company, stage, reason, deleted_by, deleted_by_name, snapshot)
-            VALUES (:project_id, :name, :company, :stage, :reason, :deleted_by, :deleted_by_name, :snapshot)
+            INSERT INTO deleted_projects (project_id, name, company, stage, reason, deleted_by, deleted_by_name, snapshot, entity)
+            VALUES (:project_id, :name, :company, :stage, :reason, :deleted_by, :deleted_by_name, :snapshot, :entity)
         ')->execute([
             'project_id' => $projectId,
             'name' => $project['name'] ?? '',
@@ -67,6 +67,7 @@ class ProjectArchive
             'deleted_by' => $actor['id'],
             'deleted_by_name' => $actor['name'],
             'snapshot' => json_encode($rows, JSON_UNESCAPED_UNICODE),
+            'entity' => Rights::normalizeEntity($project['entity'] ?? null) ?? Rights::DEFAULT_ENTITY,
         ]);
     }
 
@@ -74,7 +75,7 @@ class ProjectArchive
     public static function list(PDO $db): array
     {
         $out = [];
-        foreach ($db->query('SELECT * FROM deleted_projects ORDER BY deleted_at DESC, id DESC')->fetchAll(PDO::FETCH_ASSOC) as $row) {
+        foreach ($db->query('SELECT * FROM deleted_projects WHERE ' . Rights::entitySql('entity') . ' ORDER BY deleted_at DESC, id DESC')->fetchAll(PDO::FETCH_ASSOC) as $row) {
             $snapshot = json_decode((string) $row['snapshot'], true) ?: [];
             $out[] = [
                 'id' => (int) $row['id'],
@@ -82,6 +83,7 @@ class ProjectArchive
                 'name' => $row['name'],
                 'company' => $row['company'],
                 'stage' => $row['stage'],
+                'entity' => $row['entity'] ?? Rights::DEFAULT_ENTITY,
                 'reason' => $row['reason'] ?? null,
                 'deleted_at' => $row['deleted_at'],
                 'deleted_by_name' => $row['deleted_by_name'],
@@ -189,7 +191,7 @@ class ProjectArchive
     public static function forInsights(PDO $db): array
     {
         $out = [];
-        foreach ($db->query('SELECT * FROM deleted_projects ORDER BY deleted_at, id')->fetchAll(PDO::FETCH_ASSOC) as $row) {
+        foreach ($db->query('SELECT * FROM deleted_projects WHERE ' . Rights::entitySql('entity') . ' ORDER BY deleted_at, id')->fetchAll(PDO::FETCH_ASSOC) as $row) {
             $snapshot = json_decode((string) $row['snapshot'], true) ?: [];
             $project = $snapshot['projects'][0] ?? [];
             $out[] = [
@@ -198,6 +200,7 @@ class ProjectArchive
                 'name' => $row['name'],
                 'company' => $row['company'],
                 'stage' => $row['stage'],
+                'entity' => $row['entity'] ?? Rights::DEFAULT_ENTITY,
                 'reason' => $row['reason'] ?? null,
                 'deleted_at' => $row['deleted_at'],
                 'project' => [
@@ -238,6 +241,15 @@ class ProjectArchive
 
         $db->prepare('DELETE FROM deleted_projects WHERE id = :id')->execute(['id' => $archiveId]);
         ProjectDocument::removeFiles($files);
+    }
+
+    /** Whose project an archived one was; null when there is no such entry. */
+    public static function entityOf(PDO $db, int $archiveId): ?string
+    {
+        $stmt = $db->prepare('SELECT entity FROM deleted_projects WHERE id = :id');
+        $stmt->execute(['id' => $archiveId]);
+        $entity = $stmt->fetchColumn();
+        return $entity === false ? null : (Rights::normalizeEntity($entity) ?? Rights::DEFAULT_ENTITY);
     }
 
     private static function find(PDO $db, int $archiveId): array

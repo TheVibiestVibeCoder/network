@@ -155,6 +155,17 @@ final class McpService
 
         [$method, $writes] = self::ACTIONS[$action];
 
+        // The CRM holds two organisations' work (Rights::ENTITIES). A request
+        // may name one ("entity": "dc" / "da") to see only its projects and
+        // its money; without one, lists show both and money is the company's.
+        if (array_key_exists('entity', $params) && $params['entity'] !== null && $params['entity'] !== '') {
+            $entity = Rights::normalizeEntity($params['entity']);
+            if ($entity === null) {
+                throw new McpError('entity must be one of: ' . implode(', ', array_keys(Rights::ENTITIES)) . '.', 422);
+            }
+            Rights::setView($entity);
+        }
+
         if ($writes) {
             if (!MCP_API_ALLOW_WRITES) {
                 throw new McpError('Writing through the API is switched off in the CRM. Only reading is possible.', 403);
@@ -191,6 +202,10 @@ final class McpService
             'review_note' => 'Everything written through this API is a proposal. It shows in the CRM marked as coming from '
                 . MCP_ACTOR_NAME . ' and only becomes permanent when a person accepts it.',
             'project_stages' => self::STAGES,
+            // Whose work the CRM holds: every project belongs to one of these.
+            // Pass "entity" to a list or money action to see only that one's.
+            'entities' => array_map(fn($key, $info) => ['key' => $key, 'name' => $info['name']],
+                array_keys(Rights::ENTITIES), array_values(Rights::ENTITIES)),
             // What a project is about: one of these, or none.
             'project_products' => Project::productNames(),
             'todo_priorities' => self::PRIORITIES,
@@ -198,7 +213,7 @@ final class McpService
             'team' => $users,
             'counts' => [
                 'contacts' => (int) $this->db->query("SELECT COUNT(*) FROM contacts")->fetchColumn(),
-                'projects_open' => (int) $this->db->query("SELECT COUNT(*) FROM projects WHERE stage <> 'Complete'")->fetchColumn(),
+                'projects_open' => (int) $this->db->query("SELECT COUNT(*) FROM projects WHERE stage <> 'Complete' AND " . Rights::entitySql('entity'))->fetchColumn(),
                 'todos_open' => (int) $this->db->query("SELECT COUNT(*) FROM todos WHERE is_completed = 0 AND parent_todo_id IS NULL")->fetchColumn(),
                 'proposals_waiting' => ReviewQueue::pendingCount(),
             ],
@@ -409,7 +424,7 @@ final class McpService
     private function projectsSearch(array $p): array
     {
         [$limit, $offset] = $this->paging($p, 25, 100);
-        $where = [];
+        $where = [Rights::entitySql('entity')];
         $params = [];
 
         $query = $this->str($p, 'query', 200);
@@ -448,7 +463,7 @@ final class McpService
         $count->execute($params);
 
         $stmt = $this->db->prepare("
-            SELECT id, name, company, product, stage, start_date, estimated_completion, budget_min, budget_max,
+            SELECT id, name, company, product, entity, stage, start_date, estimated_completion, budget_min, budget_max,
                    success_chance, assigned_to_name, review_status, updated_at
             FROM projects" . $whereSql . "
             ORDER BY updated_at DESC
@@ -666,7 +681,7 @@ final class McpService
         $invoiceSql = in_array('invoice_data', $columns, true) ? ', invoice_data, invoice_error' : ', NULL AS invoice_data, NULL AS invoice_error';
         $pdfs = $this->db->query("
             SELECT id, original_name, file_size, created_at, review_status" . $invoiceSql . "
-            FROM bookkeeping_pdfs WHERE row_id IS NULL
+            FROM bookkeeping_pdfs WHERE row_id IS NULL AND entity = '" . (Rights::moneyEntity() ?? Rights::DEFAULT_ENTITY) . "'
             ORDER BY created_at DESC, id DESC LIMIT 200
         ")->fetchAll();
         foreach ($pdfs as &$pdf) {
@@ -712,7 +727,7 @@ final class McpService
         $current = Cashflow::today()->format('Y-m');
 
         $sql = "SELECT id, name, company, stage, success_chance, estimated_completion, payments, review_status
-                FROM projects WHERE payments IS NOT NULL AND payments <> ''";
+                FROM projects WHERE payments IS NOT NULL AND payments <> '' AND " . Rights::entitySql('entity');
         $params = [];
         if ($projectId !== null) {
             $sql .= ' AND id = :id';
@@ -1107,6 +1122,8 @@ final class McpService
     private function projectsCreate(array $p): array
     {
         $data = $this->projectInput($p, null);
+        // Whose project: the company's unless the association is named.
+        $data['entity'] = Rights::normalizeEntity($p['entity'] ?? null) ?? Rights::DEFAULT_ENTITY;
         $comment = $this->comment($p);
 
         $result = Database::transactional(function (PDO $db) use ($data, $comment) {
@@ -1591,9 +1608,10 @@ final class McpService
                 // Into the pool only. Filing it on its row is a person's job
                 // (dragging it there also accepts the upload).
                 $db->prepare("
-                    INSERT INTO bookkeeping_pdfs (row_id, original_name, stored_name, file_size, review_status)
-                    VALUES (NULL, :name, :stored, :size, 'pending')
-                ")->execute(['name' => $name, 'stored' => $storedName, 'size' => strlen($bytes)]);
+                    INSERT INTO bookkeeping_pdfs (row_id, original_name, stored_name, file_size, review_status, entity)
+                    VALUES (NULL, :name, :stored, :size, 'pending', :entity)
+                ")->execute(['name' => $name, 'stored' => $storedName, 'size' => strlen($bytes),
+                             'entity' => Rights::moneyEntity() ?? Rights::DEFAULT_ENTITY]);
                 $pdfId = (int) $db->lastInsertId();
 
                 $reviewId = ReviewQueue::add('create', 'bookkeeping_pdf', $pdfId, $name, ['name' => $name, 'size' => strlen($bytes)], null, $comment);
@@ -1856,7 +1874,7 @@ final class McpService
     private function fetchProject(int $id): array
     {
         $stmt = $this->db->prepare("
-            SELECT id, name, company, product, stage, description, start_date, estimated_completion, budget_min, budget_max,
+            SELECT id, name, company, product, entity, stage, description, start_date, estimated_completion, budget_min, budget_max,
                    success_chance, assigned_to, assigned_to_name, review_status, created_by_name, created_at, updated_by_name, updated_at
             FROM projects WHERE id = :id
         ");

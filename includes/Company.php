@@ -186,7 +186,8 @@ class Company
                 (SELECT COUNT(*) FROM contacts k WHERE k.company_id = c.id) AS contacts,
                 (SELECT MAX(n.created_at) FROM notes n JOIN contacts k ON k.id = n.contact_id WHERE k.company_id = c.id) AS last_contact_note,
                 (SELECT MAX(pn.created_at) FROM project_notes pn JOIN project_companies pc ON pc.project_id = pn.project_id
-                    WHERE pc.company_id = c.id) AS last_project_note
+                    JOIN projects pp ON pp.id = pn.project_id
+                    WHERE pc.company_id = c.id AND " . Rights::entitySql('pp.entity') . ") AS last_project_note
             FROM companies c ORDER BY c.name COLLATE NOCASE
         ")->fetchAll();
 
@@ -194,7 +195,8 @@ class Company
         foreach ($db->query("
             SELECT pc.company_id, p.stage, p.product, p.budget_min, p.budget_max, p.success_chance
             FROM project_companies pc JOIN projects p ON p.id = pc.project_id
-            WHERE p.review_status IS NULL OR p.review_status <> 'pending'
+            WHERE (p.review_status IS NULL OR p.review_status <> 'pending')
+              AND " . Rights::entitySql('p.entity') . "
         ")->fetchAll() as $p) {
             $projects[(int) $p['company_id']][] = $p;
         }
@@ -275,11 +277,11 @@ class Company
         $company['contacts'] = $stmt->fetchAll();
 
         $stmt = $db->prepare("
-            SELECT p.id, p.name, p.stage, p.product, p.start_date, p.estimated_completion,
+            SELECT p.id, p.name, p.stage, p.product, p.entity, p.start_date, p.estimated_completion,
                 p.budget_min, p.budget_max, p.success_chance, p.payments, p.review_status,
                 (SELECT COUNT(*) FROM project_companies o WHERE o.project_id = p.id) AS companies
             FROM project_companies pc JOIN projects p ON p.id = pc.project_id
-            WHERE pc.company_id = :id
+            WHERE pc.company_id = :id AND " . Rights::entitySql('p.entity') . "
             ORDER BY " . Project::stageRankSql('p.stage') . " ASC, p.start_date DESC
         ");
         $stmt->execute(['id' => $id]);

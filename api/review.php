@@ -53,10 +53,9 @@ try {
         $limit = $status === ReviewQueue::PENDING ? 300 : 100;
 
         $items = ReviewQueue::listItems($status, $limit, $type, $id);
-        // Invoices for the bookkeeping drop zone are for administrators only.
-        if (!Auth::isAdmin()) {
-            $items = array_values(array_filter($items, fn($item) => $item['entity_type'] !== 'bookkeeping_pdf'));
-        }
+        // Only what the caller may decide: proposals about a project need the
+        // right to change it, invoices for the drop zone the bookkeeping right.
+        $items = array_values(array_filter($items, [ReviewQueue::class, 'mayDecide']));
         reviewRespond(['success' => true, 'data' => $items]);
     }
 
@@ -75,6 +74,9 @@ try {
 
         if (!isset($tables[$type]) || $noteId <= 0) {
             reviewRespond(['error' => 'Which note?'], 422);
+        }
+        if (!ReviewQueue::mayDecide(['entity_type' => $type, 'entity_id' => $noteId])) {
+            reviewRespond(['error' => 'You do not have access to this.'], 403);
         }
         if ($content === null || $content === '') {
             reviewRespond(['error' => 'A note cannot be empty.'], 422);
@@ -100,8 +102,8 @@ try {
         $id = reviewTargetId($input, $action);
 
         $target = ReviewQueue::get($id);
-        if ($target && $target['entity_type'] === 'bookkeeping_pdf' && !Auth::isAdmin()) {
-            reviewRespond(['error' => 'Administrator access required'], 403);
+        if ($target && !ReviewQueue::mayDecide($target)) {
+            reviewRespond(['error' => 'You do not have access to this.'], 403);
         }
 
         switch ($action) {
@@ -132,12 +134,7 @@ try {
  */
 function reviewVisibleSummary(): array
 {
-    $summary = ReviewQueue::summary();
-    if (!Auth::isAdmin() && isset($summary['by_type']['bookkeeping_pdf'])) {
-        $summary['total'] -= $summary['by_type']['bookkeeping_pdf'];
-        unset($summary['by_type']['bookkeeping_pdf']);
-    }
-    return $summary;
+    return ReviewQueue::visibleSummary();
 }
 
 /**

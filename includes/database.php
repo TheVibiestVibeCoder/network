@@ -666,6 +666,7 @@ class Database
 
         self::initializeCalendarSchema($db);
         self::initializeCompanySchema($db);
+        self::initializeEntitySchema($db);
 
         // How each project's stage and chance developed; rebuilt once from
         // Claude's proposals and the activity log (includes/ProjectHistory.php).
@@ -1087,6 +1088,102 @@ class Database
         }
     }
 
+    private static function initializeEntitySchema(PDO $db): void
+    {
+        // ------------------------------------------------------------------
+        // Two organisations in one CRM: the company (dc, Disinfo Consulting)
+        // and the association (da, Disinfo Awareness). Every project belongs
+        // to one; what was here before is the company's. See Rights.php.
+        // ------------------------------------------------------------------
+        self::addColumnIfMissing($db, 'projects', 'entity', "VARCHAR(8) NOT NULL DEFAULT 'dc'");
+        self::addColumnIfMissing($db, 'deleted_projects', 'entity', "VARCHAR(8) NOT NULL DEFAULT 'dc'");
+        $db->exec("CREATE INDEX IF NOT EXISTS idx_projects_entity ON projects(entity)");
+
+        // Each person's rights as (user, right, level) - Rights::LEVELS has
+        // the list. When the table arrives, the two rights that used to be
+        // columns move in, and every member keeps what members could always
+        // do: work on the company's projects.
+        $hadRights = (bool) $db->query("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'user_rights'")->fetchColumn();
+        $db->exec("
+            CREATE TABLE IF NOT EXISTS user_rights (
+                user_id INTEGER NOT NULL,
+                name VARCHAR(32) NOT NULL,
+                level VARCHAR(8) NOT NULL,
+                updated_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+                PRIMARY KEY (user_id, name),
+                FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+            )
+        ");
+        self::ensureMoneyEntity($db);
+
+        if (!$hadRights) {
+            $db->exec("INSERT OR IGNORE INTO user_rights (user_id, name, level)
+                       SELECT id, 'projects_dc', 'write' FROM users");
+            $db->exec("INSERT OR IGNORE INTO user_rights (user_id, name, level)
+                       SELECT id, 'claude', 'write' FROM users WHERE can_meeting = 1");
+            $db->exec("INSERT OR IGNORE INTO user_rights (user_id, name, level)
+                       SELECT id, 'calendar', CASE WHEN can_calendar_edit = 1 THEN 'write' ELSE 'read' END
+                       FROM users WHERE can_calendar = 1 OR can_calendar_edit = 1");
+        }
+    }
+
+    /**
+     * Money belongs to one of the two organisations too (Rights::ENTITIES):
+     * every bank row, invoice file, bank column, cost, balance and debt
+     * carries its entity. What was there before is the company's.
+     *
+     * The bookkeeping and Financials tables are created by their own code
+     * (api/bookkeeping.php, includes/Financials.php), so this runs both at
+     * boot - for tables that exist - and right after they are created.
+     */
+    public static function ensureMoneyEntity(PDO $db): void
+    {
+        $tables = $db->query("SELECT name FROM sqlite_master WHERE type = 'table'")->fetchAll(PDO::FETCH_COLUMN);
+        foreach (['bookkeeping_rows', 'bookkeeping_pdfs', 'fin_costs', 'fin_balances', 'fin_debts', 'invoice_archive'] as $table) {
+            if (in_array($table, $tables, true)) {
+                self::addColumnIfMissing($db, $table, 'entity', "VARCHAR(8) NOT NULL DEFAULT 'dc'");
+            }
+        }
+
+        // The bank's columns: each organisation has its own bank and with it
+        // its own columns, so a name is unique per entity, no longer overall.
+        // SQLite cannot change a UNIQUE constraint, so the table is rebuilt.
+        if (in_array('bookkeeping_columns', $tables, true)) {
+            $columns = array_column($db->query("PRAGMA table_info(bookkeeping_columns)")->fetchAll(PDO::FETCH_ASSOC), 'name');
+            if (!in_array('entity', $columns, true)) {
+                $own = !$db->inTransaction();
+                if ($own) {
+                    $db->beginTransaction();
+                }
+                try {
+                    $db->exec("
+                        CREATE TABLE bookkeeping_columns_new (
+                            id INTEGER PRIMARY KEY AUTOINCREMENT,
+                            name VARCHAR(255) NOT NULL,
+                            position INTEGER NOT NULL DEFAULT 0,
+                            created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+                            entity VARCHAR(8) NOT NULL DEFAULT 'dc',
+                            UNIQUE (entity, name)
+                        )
+                    ");
+                    // Only what the old table has (an early one had no created_at).
+                    $keep = implode(', ', array_intersect(['id', 'name', 'position', 'created_at'], $columns));
+                    $db->exec("INSERT INTO bookkeeping_columns_new ($keep) SELECT $keep FROM bookkeeping_columns");
+                    $db->exec("DROP TABLE bookkeeping_columns");
+                    $db->exec("ALTER TABLE bookkeeping_columns_new RENAME TO bookkeeping_columns");
+                    if ($own) {
+                        $db->commit();
+                    }
+                } catch (Throwable $e) {
+                    if ($own && $db->inTransaction()) {
+                        $db->rollBack();
+                    }
+                    throw $e;
+                }
+            }
+        }
+    }
+
     /**
      * Add a column to an existing table when it is not there yet.
      *
@@ -1103,7 +1200,7 @@ class Database
                 throw new InvalidArgumentException('Refusing unsafe SQL identifier');
             }
         }
-        if (!preg_match('/^[A-Za-z0-9_() ,]+$/', $definition)) {
+        if (!preg_match('/^[A-Za-z0-9_() ,\']+$/', $definition)) {
             throw new InvalidArgumentException('Refusing unsafe column definition');
         }
 

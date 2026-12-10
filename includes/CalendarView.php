@@ -58,7 +58,7 @@ final class CalendarView
         }
 
         $db = Database::getInstance();
-        $stmt = $db->prepare("SELECT email, role, can_calendar, can_calendar_edit FROM users WHERE id = :id AND status = 'active'");
+        $stmt = $db->prepare("SELECT email, role FROM users WHERE id = :id AND status = 'active'");
         $stmt->execute(['id' => (int) $user['id']]);
         $row = $stmt->fetch();
         if (!$row) {
@@ -78,8 +78,8 @@ final class CalendarView
             'user_id'  => (int) $user['id'],
             'is_owner' => false,
             'is_admin' => $row['role'] === User::ROLE_ADMIN,
-            'can_view' => (int) $row['can_calendar'] === 1,
-            'can_edit' => (int) $row['can_calendar_edit'] === 1,
+            'can_view' => Rights::can('calendar', 'read'),
+            'can_edit' => Rights::can('calendar', 'write'),
             'emails'   => array_values(array_unique($emails)),
         ];
     }
@@ -311,6 +311,7 @@ final class CalendarView
                 LEFT JOIN contacts c ON c.id = l.contact_id
                 LEFT JOIN projects p ON p.id = l.project_id
                 WHERE l.uid IN (" . implode(',', array_fill(0, count($chunk), '?')) . ")
+                  AND (l.project_id IS NULL OR " . Rights::entitySql('p.entity', true) . ")
                 ORDER BY l.id
             ");
             $stmt->execute($chunk);

@@ -102,9 +102,9 @@ function handleAssign(): void
     if (!isset(ASSIGNABLE[$type])) {
         respond(['error' => 'Unknown record type.'], 422);
     }
-    // Bookkeeping is for administrators only.
-    if ($type === 'bookkeeping' && !Auth::isAdmin()) {
-        respond(['error' => 'Administrator access required'], 403);
+    // Bookkeeping rows only for those with the bookkeeping right.
+    if ($type === 'bookkeeping' && !Rights::can('bookkeeping', 'write')) {
+        respond(['error' => 'You do not have access to this.'], 403);
     }
 
     // resolveAssignee refuses anything that is not a real, active account.
@@ -176,6 +176,25 @@ function handleAssign(): void
  */
 function assignRecord(PDO $db, string $type, int $id, array $assignee): string
 {
+    // A project, or a to-do on one, only by somebody who may change that project.
+    if ($type === 'project' || $type === 'todo') {
+        $projectId = $id;
+        if ($type === 'todo') {
+            $stmt = $db->prepare("SELECT COALESCE(t.project_id, m.project_id) FROM todos t
+                                  LEFT JOIN todos m ON m.id = t.parent_todo_id WHERE t.id = :id");
+            $stmt->execute(['id' => $id]);
+            $projectId = (int) $stmt->fetchColumn();
+        }
+        if ($projectId > 0) {
+            $entity = Rights::projectEntity($projectId);
+            if ($entity !== null && !Rights::canReadEntity($entity)) {
+                return 'missing';
+            }
+            if ($entity !== null && !Rights::canWriteEntity($entity)) {
+                respond(['error' => 'You can only read this project.'], 403);
+            }
+        }
+    }
     $spec = ASSIGNABLE[$type];
     $table = $spec['table'];
     $titleColumn = $spec['title'];
@@ -291,11 +310,12 @@ function handleWorkload(string $who): void
         $db,
         "SELECT t.id, t.title, t.description, t.due_date, t.priority, t.is_completed,
                 t.contact_id, t.project_id, t.assigned_to, t.assigned_to_name, t.review_status,
-                c.name AS contact_name, p.name AS project_name
+                c.name AS contact_name, p.name AS project_name, p.entity AS project_entity
          FROM todos t
          LEFT JOIN contacts c ON c.id = t.contact_id
          LEFT JOIN projects p ON p.id = t.project_id
-         WHERE t.parent_todo_id IS NULL AND ",
+         WHERE t.parent_todo_id IS NULL
+           AND (t.project_id IS NULL OR " . Rights::entitySql('p.entity') . ") AND ",
         't.assigned_to',
         $isUnassigned,
         $target['id'],
@@ -308,13 +328,13 @@ function handleWorkload(string $who): void
         $db,
         // open_todos counts every open to-do on the project, whoever it is
         // assigned to: the home page shows how much is left on it.
-        "SELECT id, name, company, stage, start_date, estimated_completion,
+        "SELECT id, name, company, stage, entity, start_date, estimated_completion,
                 success_chance, assigned_to, assigned_to_name, review_status,
                 (SELECT COUNT(*) FROM todos ot
                  WHERE ot.project_id = projects.id AND ot.parent_todo_id IS NULL
                    AND ot.is_completed = 0) AS open_todos
          FROM projects
-         WHERE " . Project::activeStageSql() . " AND ",
+         WHERE " . Project::activeStageSql() . " AND " . Rights::entitySql('entity') . " AND ",
         'assigned_to',
         $isUnassigned,
         $target['id'],
@@ -339,7 +359,7 @@ function handleWorkload(string $who): void
     // row ever imported is unassigned, and burying three real contacts under a
     // thousand bank lines would make that view useless.
     // Bookkeeping is for administrators only; nobody else sees its rows here.
-    $bookkeeping = ($isUnassigned || !Auth::isAdmin() || !bookkeepingAssignable($db))
+    $bookkeeping = ($isUnassigned || !Rights::can('bookkeeping', 'write') || !bookkeepingAssignable($db))
         ? []
         : fetchBookkeeping($db, $target['id']);
 
@@ -428,7 +448,7 @@ function fetchBookkeeping(PDO $db, ?int $assignee): array
                r.assigned_to, r.assigned_to_name
         FROM bookkeeping_rows r
         LEFT JOIN bookkeeping_pdfs p ON p.row_id = r.id
-        WHERE r.assigned_to = :assignee AND p.id IS NULL
+        WHERE r.assigned_to = :assignee AND p.id IS NULL AND " . Rights::entitySql('r.entity') . "
         ORDER BY (r.row_date IS NULL), r.row_date DESC, r.id DESC
     ");
     $stmt->execute(['assignee' => $assignee]);
@@ -488,21 +508,23 @@ function handleSummary(): void
     $counts = [];
 
     $tables = ['todos' => 'todos', 'projects' => 'projects', 'contacts' => 'contacts'];
-    if (Auth::isAdmin() && bookkeepingAssignable($db)) {
+    if (Rights::can('bookkeeping', 'write') && bookkeepingAssignable($db)) {
         $tables['bookkeeping'] = 'bookkeeping_rows';
     }
 
     foreach ($tables as $key => $table) {
         $extra = '';
         if ($table === 'todos') {
-            $extra = ' AND parent_todo_id IS NULL AND is_completed = 0';
+            $extra = ' AND parent_todo_id IS NULL AND is_completed = 0'
+                . ' AND (project_id IS NULL OR project_id IN (SELECT id FROM projects WHERE ' . Rights::entitySql('entity') . '))';
         } elseif ($table === 'projects') {
             // Same rule as the workload list: only projects in an active stage.
-            $extra = ' AND ' . Project::activeStageSql();
+            $extra = ' AND ' . Project::activeStageSql() . ' AND ' . Rights::entitySql('entity');
         } elseif ($table === 'bookkeeping_rows') {
             // Same rule as the workload list: a row with its invoice attached
             // is no longer work, whatever its assignee column still says.
-            $extra = ' AND id NOT IN (SELECT row_id FROM bookkeeping_pdfs WHERE row_id IS NOT NULL)';
+            $extra = ' AND id NOT IN (SELECT row_id FROM bookkeeping_pdfs WHERE row_id IS NOT NULL)'
+                . ' AND ' . Rights::entitySql('entity');
         }
 
         $sql = "SELECT assigned_to, COUNT(*) AS total FROM " . $table

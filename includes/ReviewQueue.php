@@ -248,6 +248,77 @@ final class ReviewQueue
     }
 
     /**
+     * The project a proposal is about - the project itself, or the one its
+     * to-do, note or document hangs on. Null when it is about none (or the
+     * record is gone).
+     */
+    public static function projectIdOf(string $entityType, int $entityId): ?int
+    {
+        $db = Database::getInstance();
+        switch ($entityType) {
+            case 'project':
+                return $entityId;
+            case 'todo':
+                $sql = "SELECT COALESCE(t.project_id, m.project_id) FROM todos t
+                        LEFT JOIN todos m ON m.id = t.parent_todo_id WHERE t.id = :id";
+                break;
+            case 'project_note':
+                $sql = "SELECT project_id FROM project_notes WHERE id = :id";
+                break;
+            case 'project_document':
+                $sql = "SELECT project_id FROM project_documents WHERE id = :id";
+                break;
+            default:
+                return null;
+        }
+        $stmt = $db->prepare($sql);
+        $stmt->execute(['id' => $entityId]);
+        $projectId = $stmt->fetchColumn();
+        return $projectId ? (int) $projectId : null;
+    }
+
+    /**
+     * May the caller see and decide this proposal? One about a project only
+     * with the right to change that project; an invoice for the bookkeeping
+     * drop zone only with the bookkeeping right. See Rights.php.
+     */
+    public static function mayDecide(array $item): bool
+    {
+        $type = (string) ($item['entity_type'] ?? '');
+        if ($type === 'bookkeeping_pdf') {
+            return Rights::can('bookkeeping', 'write');
+        }
+        $projectId = self::projectIdOf($type, (int) ($item['entity_id'] ?? 0));
+        if ($projectId === null) {
+            return true;
+        }
+        $entity = Rights::projectEntity($projectId);
+        return $entity === null || Rights::canWriteEntity($entity);
+    }
+
+    /**
+     * The open proposals the caller can act on, per entity type.
+     *
+     * @return array{total: int, by_type: array<string, int>}
+     */
+    public static function visibleSummary(): array
+    {
+        self::reconcile();
+
+        $byType = [];
+        $total = 0;
+        foreach (Database::getInstance()->query("SELECT entity_type, entity_id FROM review_items WHERE status = 'pending'")->fetchAll() as $row) {
+            if (!self::mayDecide($row)) {
+                continue;
+            }
+            $byType[$row['entity_type']] = ($byType[$row['entity_type']] ?? 0) + 1;
+            $total++;
+        }
+
+        return ['total' => $total, 'by_type' => $byType];
+    }
+
+    /**
      * Open proposals per entity type, for the nav badge.
      *
      * @return array{total: int, by_type: array<string, int>}
@@ -709,7 +780,7 @@ final class ReviewQueue
                 break;
             case 'project':
                 // payments: so a proposal for them can tell when they changed since.
-                $sql = "SELECT id, name, company, stage, description, start_date, estimated_completion,
+                $sql = "SELECT id, name, company, stage, entity, description, start_date, estimated_completion,
                                budget_min, budget_max, success_chance, payments, review_status, assigned_to, assigned_to_name, updated_at
                         FROM projects WHERE id = :id";
                 break;

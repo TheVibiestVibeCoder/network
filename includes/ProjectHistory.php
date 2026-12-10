@@ -164,6 +164,7 @@ class ProjectHistory
         ], $db->query("
             SELECT h.project_id, h.field, h.value, h.changed_at, h.source
             FROM project_history h JOIN projects p ON p.id = h.project_id
+            WHERE " . Rights::entitySql('p.entity') . "
             ORDER BY h.changed_at, h.id
         ")->fetchAll(PDO::FETCH_ASSOC));
     }

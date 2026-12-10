@@ -44,15 +44,16 @@ class Project
         $sortBy = in_array($sortBy, $allowedSortFields) ? $sortBy : 'name';
         $sortOrder = strtoupper($sortOrder) === 'DESC' ? 'DESC' : 'ASC';
 
-        $sql = "SELECT * FROM projects";
+        // Only the projects of whoever is in view (Rights::activeEntities()).
+        $sql = "SELECT * FROM projects WHERE " . Rights::entitySql('entity');
         $params = [];
 
         if (!empty($search)) {
-            $sql .= " WHERE name LIKE :search
+            $sql .= " AND (name LIKE :search
                       OR company LIKE :search
                       OR description LIKE :search
                       OR stage LIKE :search
-                      OR product LIKE :search";
+                      OR product LIKE :search)";
             $params['search'] = '%' . $search . '%';
         }
 
@@ -165,10 +166,10 @@ class Project
     {
         $stmt = $this->db->prepare("
             INSERT INTO projects (name, start_date, description, company, budget_min, budget_max,
-                                success_chance, stage, estimated_completion, payments, product,
+                                success_chance, stage, estimated_completion, payments, product, entity,
                                 created_by, created_by_name, updated_by, updated_by_name)
             VALUES (:name, :start_date, :description, :company, :budget_min, :budget_max,
-                    :success_chance, :stage, :estimated_completion, :payments, :product,
+                    :success_chance, :stage, :estimated_completion, :payments, :product, :entity,
                     :actor_id, :actor_name, :actor_id2, :actor_name2)
         ");
 
@@ -191,6 +192,8 @@ class Project
             'estimated_completion' => $data['estimated_completion'] ?? null,
             'payments' => self::encodePayments($data['payments'] ?? []),
             'product' => self::cleanProduct($data['product'] ?? null),
+            // Whose project it is: the company's or the association's.
+            'entity' => Rights::normalizeEntity($data['entity'] ?? null) ?? Rights::DEFAULT_ENTITY,
         ]);
 
         $id = (int) $this->db->lastInsertId();
@@ -209,9 +212,12 @@ class Project
         $withPayments = array_key_exists('payments', $data);
         // Like the payments: only an update that knows the product changes it.
         $withProduct = array_key_exists('product', $data);
+        // And the entity: only an update that names a valid one moves the project.
+        $entity = Rights::normalizeEntity($data['entity'] ?? null);
         $stmt = $this->db->prepare("
             UPDATE projects
-            SET " . ($withPayments ? "payments = :payments," : "") . ($withProduct ? "product = :product," : "") . "
+            SET " . ($withPayments ? "payments = :payments," : "") . ($withProduct ? "product = :product," : "")
+                . ($entity !== null ? "entity = :entity," : "") . "
                 name = :name,
                 start_date = :start_date,
                 description = :description,
@@ -248,6 +254,9 @@ class Project
         }
         if ($withProduct) {
             $params['product'] = self::cleanProduct($data['product']);
+        }
+        if ($entity !== null) {
+            $params['entity'] = $entity;
         }
 
         $before = $this->db->prepare("SELECT stage, success_chance, budget_min, budget_max, estimated_completion FROM projects WHERE id = :id");
@@ -674,7 +683,7 @@ class Project
      */
     public function count(): int
     {
-        $stmt = $this->db->query("SELECT COUNT(*) FROM projects");
+        $stmt = $this->db->query("SELECT COUNT(*) FROM projects WHERE " . Rights::entitySql('entity'));
         return (int) $stmt->fetchColumn();
     }
 
@@ -686,7 +695,7 @@ class Project
         $stmt = $this->db->prepare("
             SELECT p.* FROM projects p
             INNER JOIN project_contacts pc ON p.id = pc.project_id
-            WHERE pc.contact_id = :contact_id
+            WHERE pc.contact_id = :contact_id AND " . Rights::entitySql('p.entity') . "
             ORDER BY p.start_date DESC
         ");
         $stmt->execute(['contact_id' => $contactId]);
@@ -701,7 +710,7 @@ class Project
     {
         $stmt = $this->db->prepare("
             SELECT * FROM projects
-            WHERE company = :company
+            WHERE company = :company AND " . Rights::entitySql('entity') . "
             ORDER BY start_date DESC
         ");
         $stmt->execute(['company' => $company]);

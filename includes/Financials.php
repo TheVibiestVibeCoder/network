@@ -55,10 +55,29 @@ class Financials
 
     private PDO $db;
 
-    public function __construct()
+    /** Whose money: 'dc' (the company) or 'da' (the association). */
+    private string $entity;
+
+    /**
+     * Costs, balances, debts and the settings are kept per organisation
+     * (Rights::ENTITIES). Without one named: the one the caller is looking at.
+     */
+    public function __construct(?string $entity = null)
     {
         $this->db = Database::getInstance();
         self::ensureSchema($this->db);
+        $this->entity = Rights::normalizeEntity($entity) ?? Rights::moneyEntity() ?? Rights::DEFAULT_ENTITY;
+    }
+
+    public function entity(): string
+    {
+        return $this->entity;
+    }
+
+    /** "fin_" for the company (as it always was), "fin_da:" for the association. */
+    private function settingPrefix(): string
+    {
+        return $this->entity === Rights::DEFAULT_ENTITY ? 'fin_' : 'fin_' . $this->entity . ':';
     }
 
     private static function ensureSchema(PDO $db): void
@@ -122,6 +141,9 @@ class Financials
                 updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
             )
         ");
+
+        // Whose money each cost, balance and debt is.
+        Database::ensureMoneyEntity($db);
     }
 
     /** Everything the tab needs in one answer. */
@@ -130,20 +152,22 @@ class Financials
         $costs = $this->db->query("
             SELECT id, name, category, amount, kind, interval_months, start_month, end_month, day,
                    updated_by_name, updated_at
-            FROM fin_costs ORDER BY kind DESC, start_month, name COLLATE NOCASE
+            FROM fin_costs WHERE entity = '{$this->entity}' ORDER BY kind DESC, start_month, name COLLATE NOCASE
         ")->fetchAll(PDO::FETCH_ASSOC);
 
         $balances = $this->db->query("
             SELECT id, amount, as_of, note, created_by_name, created_at
-            FROM fin_balances ORDER BY as_of DESC, id DESC LIMIT 12
+            FROM fin_balances WHERE entity = '{$this->entity}' ORDER BY as_of DESC, id DESC LIMIT 12
         ")->fetchAll(PDO::FETCH_ASSOC);
 
         $debts = $this->db->query("
             SELECT id, name, lender, amount, start_date, end_date, rate, note, updated_by_name, updated_at
-            FROM fin_debts ORDER BY start_date, name COLLATE NOCASE
+            FROM fin_debts WHERE entity = '{$this->entity}' ORDER BY start_date, name COLLATE NOCASE
         ")->fetchAll(PDO::FETCH_ASSOC);
 
         return [
+            // Whose money this is.
+            'entity' => $this->entity,
             'costs' => array_map([self::class, 'presentCost'], $costs),
             'debts' => array_map(function ($d) {
                 $d['id'] = (int) $d['id'];
@@ -157,7 +181,7 @@ class Financials
             // from before Bookkeeping (InvoiceArchive): for the invoice list
             // and the company figures only.
             'invoice_links' => InvoiceArchive::links($this->db),
-            'invoice_archive' => InvoiceArchive::all($this->db),
+            'invoice_archive' => InvoiceArchive::all($this->db, $this->entity),
         ];
     }
 
@@ -238,15 +262,15 @@ class Financials
 
         if ($id === null) {
             $params += ['actor_id2' => $actor['id'], 'actor_name2' => $actor['name']];
-            $count = (int) $this->db->query("SELECT COUNT(*) FROM fin_costs")->fetchColumn();
+            $count = (int) $this->db->query("SELECT COUNT(*) FROM fin_costs WHERE entity = '{$this->entity}'")->fetchColumn();
             if ($count >= self::MAX_COSTS) {
                 throw new InvalidArgumentException('There are already ' . self::MAX_COSTS . ' costs');
             }
             $this->db->prepare("
                 INSERT INTO fin_costs (name, category, amount, kind, interval_months, start_month, end_month, day,
-                                       created_by, created_by_name, updated_by, updated_by_name)
+                                       created_by, created_by_name, updated_by, updated_by_name, entity)
                 VALUES (:name, :category, :amount, :kind, :interval_months, :start_month, :end_month, :day,
-                        :actor_id, :actor_name, :actor_id2, :actor_name2)
+                        :actor_id, :actor_name, :actor_id2, :actor_name2, '{$this->entity}')
             ")->execute($params);
             return (int) $this->db->lastInsertId();
         }
@@ -256,7 +280,7 @@ class Financials
             SET name = :name, category = :category, amount = :amount, kind = :kind,
                 interval_months = :interval_months, start_month = :start_month, end_month = :end_month, day = :day,
                 updated_by = :actor_id, updated_by_name = :actor_name, updated_at = CURRENT_TIMESTAMP
-            WHERE id = :id
+            WHERE id = :id AND entity = '{$this->entity}'
         ");
         $stmt->execute($params + ['id' => $id]);
         if ($stmt->rowCount() === 0) {
@@ -335,15 +359,15 @@ class Financials
 
         if ($id === null) {
             $params += ['actor_id2' => $actor['id'], 'actor_name2' => $actor['name']];
-            $count = (int) $this->db->query("SELECT COUNT(*) FROM fin_debts")->fetchColumn();
+            $count = (int) $this->db->query("SELECT COUNT(*) FROM fin_debts WHERE entity = '{$this->entity}'")->fetchColumn();
             if ($count >= self::MAX_DEBTS) {
                 throw new InvalidArgumentException('There are already ' . self::MAX_DEBTS . ' debts');
             }
             $this->db->prepare("
                 INSERT INTO fin_debts (name, lender, amount, start_date, end_date, rate, note,
-                                       created_by, created_by_name, updated_by, updated_by_name)
+                                       created_by, created_by_name, updated_by, updated_by_name, entity)
                 VALUES (:name, :lender, :amount, :start_date, :end_date, :rate, :note,
-                        :actor_id, :actor_name, :actor_id2, :actor_name2)
+                        :actor_id, :actor_name, :actor_id2, :actor_name2, '{$this->entity}')
             ")->execute($params);
             return (int) $this->db->lastInsertId();
         }
@@ -353,7 +377,7 @@ class Financials
             SET name = :name, lender = :lender, amount = :amount, start_date = :start_date, end_date = :end_date,
                 rate = :rate, note = :note,
                 updated_by = :actor_id, updated_by_name = :actor_name, updated_at = CURRENT_TIMESTAMP
-            WHERE id = :id
+            WHERE id = :id AND entity = '{$this->entity}'
         ");
         $stmt->execute($params + ['id' => $id]);
         if ($stmt->rowCount() === 0) {
@@ -364,20 +388,20 @@ class Financials
 
     public function deleteDebt(int $id): void
     {
-        $this->db->prepare("DELETE FROM fin_debts WHERE id = :id")->execute(['id' => $id]);
+        $this->db->prepare("DELETE FROM fin_debts WHERE id = :id AND entity = '{$this->entity}'")->execute(['id' => $id]);
     }
 
     public function deleteCost(int $id): void
     {
-        $this->db->prepare("DELETE FROM fin_costs WHERE id = :id")->execute(['id' => $id]);
+        $this->db->prepare("DELETE FROM fin_costs WHERE id = :id AND entity = '{$this->entity}'")->execute(['id' => $id]);
     }
 
     public function addBalance(float $amount, string $asOf, ?string $note): int
     {
         $actor = Auth::actor();
         $this->db->prepare("
-            INSERT INTO fin_balances (amount, as_of, note, created_by, created_by_name)
-            VALUES (:amount, :as_of, :note, :actor_id, :actor_name)
+            INSERT INTO fin_balances (amount, as_of, note, created_by, created_by_name, entity)
+            VALUES (:amount, :as_of, :note, :actor_id, :actor_name, '{$this->entity}')
         ")->execute([
             'amount' => round($amount, 2),
             'as_of' => $asOf,
@@ -390,16 +414,17 @@ class Financials
 
     public function deleteBalance(int $id): void
     {
-        $this->db->prepare("DELETE FROM fin_balances WHERE id = :id")->execute(['id' => $id]);
+        $this->db->prepare("DELETE FROM fin_balances WHERE id = :id AND entity = '{$this->entity}'")->execute(['id' => $id]);
     }
 
     public function settings(): array
     {
         $out = self::SETTINGS;
-        $stmt = $this->db->prepare("SELECT key, value FROM app_settings WHERE key LIKE 'fin_%'");
-        $stmt->execute();
+        $prefix = $this->settingPrefix();
+        $stmt = $this->db->prepare("SELECT key, value FROM app_settings WHERE substr(key, 1, :len) = :prefix");
+        $stmt->execute(['len' => strlen($prefix), 'prefix' => $prefix]);
         foreach ($stmt->fetchAll(PDO::FETCH_KEY_PAIR) as $key => $value) {
-            $name = substr($key, 4);
+            $name = substr($key, strlen($prefix));
             if (!array_key_exists($name, $out) || $value === null) {
                 continue;
             }
@@ -416,9 +441,9 @@ class Financials
         if (!self::isQuarter($out['vat_from'])) {
             $out['vat_from'] = self::quarterBeforeToday();
             $this->db->prepare("
-                INSERT INTO app_settings (key, value, updated_at) VALUES ('fin_vat_from', :value, CURRENT_TIMESTAMP)
+                INSERT INTO app_settings (key, value, updated_at) VALUES (:key, :value, CURRENT_TIMESTAMP)
                 ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = CURRENT_TIMESTAMP
-            ")->execute(['value' => $out['vat_from']]);
+            ")->execute(['key' => $prefix . 'vat_from', 'value' => $out['vat_from']]);
         }
         return $out;
     }
@@ -491,7 +516,7 @@ class Financials
     private function linkVatRow(array $links, string $quarter, int $rowId): array|string
     {
         try {
-            $stmt = $this->db->prepare("SELECT id FROM bookkeeping_rows WHERE id = :id");
+            $stmt = $this->db->prepare("SELECT id FROM bookkeeping_rows WHERE id = :id AND entity = '{$this->entity}'");
             $stmt->execute(['id' => $rowId]);
             if (!$stmt->fetchColumn()) {
                 return 'That bank entry no longer exists';
@@ -603,7 +628,7 @@ class Financials
             ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = CURRENT_TIMESTAMP
         ");
         foreach ($clean as $key => $value) {
-            $stmt->execute(['key' => 'fin_' . $key, 'value' => $value]);
+            $stmt->execute(['key' => $this->settingPrefix() . $key, 'value' => $value]);
         }
         return null;
     }

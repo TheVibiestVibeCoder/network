@@ -36,6 +36,7 @@ final class CalendarLinks
             LEFT JOIN contacts c ON c.id = l.contact_id
             LEFT JOIN projects p ON p.id = l.project_id
             WHERE l.uid = :uid
+              AND (l.project_id IS NULL OR " . Rights::entitySql('p.entity', true) . ")
             ORDER BY l.created_at, l.id
         ");
         $stmt->execute(['uid' => $uid]);
@@ -151,6 +152,7 @@ final class CalendarLinks
             SELECT id, name, company FROM projects
             WHERE (name LIKE :q1 ESCAPE '\\' OR company LIKE :q2 ESCAPE '\\')
               AND (review_status IS NULL OR review_status <> 'pending')
+              AND " . Rights::entitySql('entity', true) . "
             ORDER BY name COLLATE NOCASE LIMIT 8
         ");
         $projects->execute(['q1' => $like, 'q2' => $like]);

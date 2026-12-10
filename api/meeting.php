@@ -72,6 +72,7 @@ try {
         }
         echo json_encode(['success' => true, 'data' => (object) $all]);
     } elseif ($method === 'GET' && $action === 'context') {
+        Rights::requireProject((int) ($_GET['id'] ?? 0), 'read');
         $context = MeetingAssistant::context($db, (int) ($_GET['id'] ?? 0));
         if ($context === null) {
             http_response_code(404);
@@ -91,6 +92,9 @@ try {
             echo json_encode(['error' => 'Please write what Claude should do (up to ' . MeetingAssistant::MAX_TEXT_LENGTH . ' characters).']);
             exit;
         }
+
+        // What Claude proposes changes the project: only with the right to.
+        Rights::requireProject($projectId, 'write');
 
         // Fresh from the database: Claude sees the project as it is now.
         $context = MeetingAssistant::context($db, $projectId);

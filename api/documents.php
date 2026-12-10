@@ -114,6 +114,7 @@ function docDownload(int $id, bool $inline): void
     if ($document === null) {
         docJson(['error' => 'Document not found'], 404);
     }
+    Rights::requireProject((int) $document['project_id'], 'read');
 
     ProjectDocument::send($document, $inline);
 }
@@ -121,7 +122,7 @@ function docDownload(int $id, bool $inline): void
 function docUpload(): void
 {
     $projectId = (int) ($_POST['project_id'] ?? 0);
-    docRequireProject($projectId);
+    docRequireProject($projectId, 'write');
 
     $label = ProjectDocument::label($_POST['label'] ?? null);
     if ($label === null) {
@@ -164,11 +165,14 @@ function docDelete(): void
 // Helpers
 // ----------------------------------------------------------------------------
 
-function docRequireProject(int $projectId): void
+function docRequireProject(int $projectId, string $level = 'read'): void
 {
     if ($projectId <= 0) {
         docJson(['error' => 'Project ID is required'], 400);
     }
+    // The documents follow their project: reading needs the right to read
+    // it, uploading and changing the right to write it (Rights.php).
+    Rights::requireProject($projectId, $level);
 
     $stmt = Database::getInstance()->prepare("SELECT 1 FROM projects WHERE id = :id");
     $stmt->execute(['id' => $projectId]);
@@ -187,6 +191,8 @@ function docRequireDocument(?array $input): array
     if ($document === null) {
         docJson(['error' => 'Document not found'], 404);
     }
+    // Only set-label and delete come through here: both are changes.
+    Rights::requireProject((int) $document['project_id'], 'write');
 
     return $document;
 }

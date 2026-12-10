@@ -12,6 +12,11 @@ class UserPrefs
 {
     public const ALLOWED = [
         'project_view' => ['cards', 'list'],
+        // Whose data the person is looking at (the switch in the sidebar):
+        // both organisations, or one of them. See Rights::view().
+        'entity_view' => ['both', 'dc', 'da'],
+        // With both in view: whose books Bookkeeping and Financials show.
+        'money_entity' => ['dc', 'da'],
     ];
 
     /** Every preference of the signed-in person, defaults filled in. */

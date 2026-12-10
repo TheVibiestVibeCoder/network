@@ -154,6 +154,7 @@ class ProjectSummary
             FROM projects p
             WHERE (p.claude_summary IS NULL OR p.claude_summary = '')
               AND p.review_status IS NULL
+              AND " . Rights::entitySql('p.entity', true) . "
               AND (TRIM(COALESCE(p.description, '')) <> ''
                    OR EXISTS (SELECT 1 FROM project_notes n WHERE n.project_id = p.id AND n.review_status IS NULL))
             ORDER BY p.updated_at DESC, p.id DESC

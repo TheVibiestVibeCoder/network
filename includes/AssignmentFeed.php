@@ -160,7 +160,7 @@ class AssignmentFeed
         switch ($type) {
             case 'todo':
                 $stmt = $db->prepare("
-                    SELECT t.title, t.is_completed, t.assigned_to, t.review_status,
+                    SELECT t.title, t.is_completed, t.assigned_to, t.review_status, p.entity,
                            COALESCE(p.name, c.name) AS context
                     FROM todos t
                     LEFT JOIN projects p ON p.id = t.project_id
@@ -169,7 +169,7 @@ class AssignmentFeed
                 ");
                 break;
             case 'project':
-                $stmt = $db->prepare("SELECT name AS title, assigned_to, review_status, company AS context FROM projects WHERE id = :id");
+                $stmt = $db->prepare("SELECT name AS title, assigned_to, review_status, entity, company AS context FROM projects WHERE id = :id");
                 break;
             case 'contact':
                 $stmt = $db->prepare("SELECT name AS title, assigned_to, review_status, company AS context FROM contacts WHERE id = :id");
@@ -188,6 +188,10 @@ class AssignmentFeed
             return null;
         }
         if (($row['review_status'] ?? null) === 'pending' || (int) ($row['is_completed'] ?? 0) === 1) {
+            return null;
+        }
+        // A project (or a to-do on one) the person may not read any more.
+        if (!empty($row['entity']) && !Rights::canReadEntity(Rights::normalizeEntity($row['entity']))) {
             return null;
         }
 

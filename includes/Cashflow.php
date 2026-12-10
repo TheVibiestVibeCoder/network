@@ -1096,10 +1096,11 @@ final class Cashflow
         return self::round2($vat);
     }
 
-    private static function setting(PDO $db, string $key): ?string
+    /** One organisation's bookkeeping setting (api/bookkeeping.php bkSettingKey). */
+    private static function setting(PDO $db, string $key, string $entity = Rights::DEFAULT_ENTITY): ?string
     {
         $stmt = $db->prepare("SELECT value FROM bookkeeping_settings WHERE key = :k");
-        $stmt->execute(['k' => $key]);
+        $stmt->execute(['k' => $entity === Rights::DEFAULT_ENTITY ? $key : $entity . ':' . $key]);
         $value = $stmt->fetchColumn();
         return $value === false ? null : (string) $value;
     }
@@ -1110,12 +1111,15 @@ final class Cashflow
      *     party, text, vat, open, data, pdf}]]
      * Rows without a date or an amount are left out, as on the tab.
      */
-    public static function bankRows(PDO $db): array
+    public static function bankRows(PDO $db, ?string $entity = null): array
     {
         if (!self::tableExists($db, 'bookkeeping_rows')) {
             return ['amount_column' => null, 'rows' => []];
         }
-        $columns = $db->query("SELECT name FROM bookkeeping_columns ORDER BY position, id")->fetchAll(PDO::FETCH_COLUMN);
+        // One organisation's bank rows (Rights::ENTITIES).
+        Database::ensureMoneyEntity($db);
+        $entity = Rights::normalizeEntity($entity) ?? Rights::moneyEntity() ?? Rights::DEFAULT_ENTITY;
+        $columns = $db->query("SELECT name FROM bookkeeping_columns WHERE entity = '$entity' ORDER BY position, id")->fetchAll(PDO::FETCH_COLUMN);
         $pdfColumns = array_column($db->query("PRAGMA table_info(bookkeeping_pdfs)")->fetchAll(PDO::FETCH_ASSOC), 'name');
         $invoiceSql = in_array('invoice_data', $pdfColumns, true) ? 'p.invoice_data, p.invoice_error' : 'NULL AS invoice_data, NULL AS invoice_error';
         $raw = $db->query("
@@ -1123,12 +1127,13 @@ final class Cashflow
                    p.id AS pdf_id, p.original_name AS pdf_name, " . $invoiceSql . "
             FROM bookkeeping_rows r
             LEFT JOIN bookkeeping_pdfs p ON p.row_id = r.id
+            WHERE r.entity = '$entity'
             ORDER BY (r.row_date IS NULL), r.row_date, r.id
         ")->fetchAll(PDO::FETCH_ASSOC);
 
         $rows = array_map(fn($r) => array_merge($r, ['data' => json_decode((string) $r['data'], true) ?: []]), $raw);
 
-        $amountColumn = self::detectAmountColumn($columns, $rows, self::setting($db, 'csv_date_column'));
+        $amountColumn = self::detectAmountColumn($columns, $rows, self::setting($db, 'csv_date_column', $entity));
         if ($amountColumn === null) {
             return ['amount_column' => null, 'rows' => []];
         }
@@ -1190,16 +1195,18 @@ final class Cashflow
      * costs, balances, debts and settings, and the bank rows with their VAT
      * quarters marked.
      */
-    public static function inputs(PDO $db, DateTimeImmutable $today): array
+    public static function inputs(PDO $db, DateTimeImmutable $today, ?string $entity = null): array
     {
+        // One organisation's money: its projects, its costs, its bank.
+        $entity = Rights::normalizeEntity($entity) ?? Rights::moneyEntity() ?? Rights::DEFAULT_ENTITY;
         $projects = $db->query("
             SELECT id, name, company, stage, budget_min, budget_max, success_chance, start_date, estimated_completion,
                    payments, review_status
-            FROM projects ORDER BY name ASC
+            FROM projects WHERE entity = '$entity' ORDER BY name ASC
         ")->fetchAll(PDO::FETCH_ASSOC);
 
-        $overview = (new Financials())->overview();
-        $bank = self::bankRows($db);
+        $overview = (new Financials($entity))->overview();
+        $bank = self::bankRows($db, $entity);
         $settings = $overview['settings'];
         $settings['vat_links'] = self::vatLinks($settings['vat_links'] ?? null);
 

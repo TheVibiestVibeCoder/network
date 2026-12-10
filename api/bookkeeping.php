@@ -29,10 +29,22 @@ if (!Auth::isAuthenticated()) {
 }
 
 // Bookkeeping - bank entries and invoices - is for administrators only.
-Auth::requireAdmin();
-
 $method = $_SERVER['REQUEST_METHOD'];
 $action = $_GET['action'] ?? '';
+
+// Who may come in (Rights.php): the Bookkeeping page needs the bookkeeping
+// right. Financials reads the bank rows and the invoices too, so reading the
+// table, opening an invoice and having Claude read one also go with the
+// finance right.
+$bkReadOnly = ($method === 'GET' && in_array($action, ['table', 'download-pdf'], true))
+    || ($method === 'POST' && $action === 'read-invoice');
+if (!Rights::can('bookkeeping', 'write') && !($bkReadOnly && Rights::can('finance'))) {
+    Rights::refuse();
+}
+// Whose books: one organisation at a time (Rights::moneyEntity()).
+if (bkEntity() === null) {
+    Rights::refuse();
+}
 
 // A POST bigger than post_max_size reaches PHP with $_POST and $_FILES already
 // emptied, so the CSRF check below would fail and report a misleading "missing
@@ -59,6 +71,7 @@ if (in_array($method, ['POST', 'PUT', 'DELETE'], true)) {
 
 $db = Database::getInstance();
 bkEnsureSchema($db);
+bkGuardEntity($db, $method, $action);
 
 try {
     if ($method === 'GET') {
@@ -212,6 +225,71 @@ function bkJson(array $payload, int $status = 200): void
     exit;
 }
 
+/** The organisation whose books this request is about ('dc' / 'da'). */
+function bkEntity(): ?string
+{
+    static $entity = false;
+    if ($entity === false) {
+        $entity = Rights::moneyEntity();
+    }
+    return $entity;
+}
+
+/**
+ * Every row and file a request names has to belong to the books in view -
+ * checked here once, so no handler works on the other organisation's data.
+ * Opening an invoice (download-pdf) only needs the right to read its entity:
+ * a project's sheet links to its invoices whatever the page is showing.
+ */
+function bkGuardEntity(PDO $db, string $method, string $action): void
+{
+    $body = $method === 'POST' ? bkReadJsonBody() : [];
+    $rows = [];
+    $pdfs = [];
+
+    if ($method === 'GET' && $action === 'download-pdf') {
+        $stmt = $db->prepare("SELECT entity FROM bookkeeping_pdfs WHERE id = :id");
+        $stmt->execute(['id' => (int) ($_GET['id'] ?? 0)]);
+        $entity = $stmt->fetchColumn();
+        if ($entity !== false && !Rights::canReadEntity(Rights::normalizeEntity($entity))) {
+            bkJson(['error' => 'PDF not found'], 404);
+        }
+        return;
+    }
+    if ($method === 'GET' && $action === 'export-pdfs') {
+        $rows = bkIntList((string) ($_GET['ids'] ?? ''));
+    }
+    if ($method === 'POST') {
+        $rows = array_merge(
+            bkIntList([(int) ($_POST['row_id'] ?? 0), (int) ($body['row_id'] ?? 0)]),
+            bkIntList((string) ($_POST['rows'] ?? ''))
+        );
+        $pdfs = array_merge(
+            bkIntList([(int) ($body['pdf_id'] ?? 0)]),
+            bkIntList((string) ($_POST['open'] ?? '')),
+            bkIntList((string) ($_POST['skip'] ?? ''))
+        );
+        if ($action === 'read-invoice') {
+            $pdfs = array_merge($pdfs, bkIntList([(int) ($body['id'] ?? 0)]));
+        } elseif ($action === 'delete-pdfs') {
+            $pdfs = array_merge($pdfs, bkIntList($body['ids'] ?? []));
+        } elseif (in_array($action, ['delete-rows', 'set-excluded', 'set-no-pdf'], true)) {
+            $rows = array_merge($rows, bkIntList($body['ids'] ?? []));
+        }
+    }
+
+    foreach (['bookkeeping_rows' => $rows, 'bookkeeping_pdfs' => $pdfs] as $table => $ids) {
+        foreach (array_chunk(array_values(array_unique($ids)), 500) as $chunk) {
+            $in = implode(',', array_fill(0, count($chunk), '?'));
+            $stmt = $db->prepare("SELECT COUNT(*) FROM " . $table . " WHERE id IN ($in) AND entity <> ?");
+            $stmt->execute(array_merge($chunk, [bkEntity()]));
+            if ((int) $stmt->fetchColumn() > 0) {
+                bkJson(['error' => 'That entry belongs to the other organisation\'s books.'], 404);
+            }
+        }
+    }
+}
+
 function bkReadJsonBody(): array
 {
     $raw = file_get_contents('php://input');
@@ -235,9 +313,11 @@ function bkEnsureSchema(PDO $db): void
     $db->exec("
         CREATE TABLE IF NOT EXISTS bookkeeping_columns (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
-            name VARCHAR(255) NOT NULL UNIQUE,
+            name VARCHAR(255) NOT NULL,
             position INTEGER NOT NULL DEFAULT 0,
-            created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+            created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+            entity VARCHAR(8) NOT NULL DEFAULT 'dc',
+            UNIQUE (entity, name)
         )
     ");
     $db->exec("
@@ -300,6 +380,10 @@ function bkEnsureSchema(PDO $db): void
         $db->exec("ALTER TABLE bookkeeping_pdfs ADD COLUMN exported_with VARCHAR(40)");
     }
 
+    // Whose books each row, file and column belongs to (Rights::ENTITIES).
+    Database::ensureMoneyEntity($db);
+    $db->exec("CREATE INDEX IF NOT EXISTS idx_bk_rows_entity ON bookkeeping_rows(entity, row_date)");
+
     if (!is_dir(BK_PDF_DIR)) {
         mkdir(BK_PDF_DIR, 0700, true);
     }
@@ -343,10 +427,20 @@ HTA;
     }
 }
 
+/**
+ * The settings are per organisation: the company's under their plain key (as
+ * they always were), the other's under "<entity>:<key>".
+ */
+function bkSettingKey(string $key): string
+{
+    $entity = bkEntity() ?? Rights::DEFAULT_ENTITY;
+    return $entity === Rights::DEFAULT_ENTITY ? $key : $entity . ':' . $key;
+}
+
 function bkGetSetting(PDO $db, string $key): ?string
 {
     $stmt = $db->prepare("SELECT value FROM bookkeeping_settings WHERE key = :key");
-    $stmt->execute(['key' => $key]);
+    $stmt->execute(['key' => bkSettingKey($key)]);
     $value = $stmt->fetchColumn();
     return $value === false ? null : (string) $value;
 }
@@ -357,7 +451,7 @@ function bkSetSetting(PDO $db, string $key, string $value): void
         INSERT INTO bookkeeping_settings (key, value) VALUES (:key, :value)
         ON CONFLICT(key) DO UPDATE SET value = excluded.value
     ");
-    $stmt->execute(['key' => $key, 'value' => $value]);
+    $stmt->execute(['key' => bkSettingKey($key), 'value' => $value]);
 }
 
 /**
@@ -444,10 +538,11 @@ function bkStorePdf(PDO $db, array $file, ?int $rowId): array
     }
 
     $stmt = $db->prepare("
-        INSERT INTO bookkeeping_pdfs (row_id, original_name, stored_name, file_size)
-        VALUES (:row_id, :original_name, :stored_name, :file_size)
+        INSERT INTO bookkeeping_pdfs (row_id, original_name, stored_name, file_size, entity)
+        VALUES (:row_id, :original_name, :stored_name, :file_size, :entity)
     ");
     $stmt->execute([
+        'entity' => bkEntity(),
         'row_id' => $rowId,
         'original_name' => $originalName,
         'stored_name' => $storedName,
@@ -487,7 +582,8 @@ function bkIntList($value): array
 
 function bkGetTable(PDO $db): void
 {
-    $columns = $db->query("SELECT id, name, position FROM bookkeeping_columns ORDER BY position, id")
+    $entity = bkEntity();
+    $columns = $db->query("SELECT id, name, position FROM bookkeeping_columns WHERE entity = '$entity' ORDER BY position, id")
         ->fetchAll();
 
     $rows = $db->query("
@@ -499,6 +595,7 @@ function bkGetTable(PDO $db): void
                p.exported_at AS pdf_exported_at, p.exported_with AS pdf_exported_with
         FROM bookkeeping_rows r
         LEFT JOIN bookkeeping_pdfs p ON p.row_id = r.id
+        WHERE r.entity = '$entity'
         ORDER BY (r.row_date IS NULL), r.row_date, r.id
     ")->fetchAll();
 
@@ -529,7 +626,7 @@ function bkGetTable(PDO $db): void
         SELECT id, original_name AS name, file_size AS size, created_at, review_status,
                invoice_data, invoice_error, exported_at, exported_with
         FROM bookkeeping_pdfs
-        WHERE row_id IS NULL
+        WHERE row_id IS NULL AND entity = '$entity'
         ORDER BY created_at DESC, id DESC
     ")->fetchAll();
     foreach ($pool as &$item) {
@@ -545,6 +642,8 @@ function bkGetTable(PDO $db): void
     bkJson([
         'success' => true,
         'data' => [
+            // Whose books these are.
+            'entity' => $entity,
             'columns' => array_map(fn($c) => ['id' => (int) $c['id'], 'name' => $c['name']], $columns),
             'rows' => $outRows,
             'pool' => $pool,
@@ -762,13 +861,14 @@ function bkImport(PDO $db): void
     $db->beginTransaction();
     try {
         // Register any new columns at the end; existing columns are never modified.
-        $existing = $db->query("SELECT name, position FROM bookkeeping_columns")->fetchAll();
+        $entity = bkEntity();
+        $existing = $db->query("SELECT name, position FROM bookkeeping_columns WHERE entity = '$entity'")->fetchAll();
         $existingNames = array_column($existing, 'name');
         $maxPosition = 0;
         foreach ($existing as $col) {
             $maxPosition = max($maxPosition, (int) $col['position']);
         }
-        $insertCol = $db->prepare("INSERT INTO bookkeeping_columns (name, position) VALUES (:name, :position)");
+        $insertCol = $db->prepare("INSERT INTO bookkeeping_columns (name, position, entity) VALUES (:name, :position, '$entity')");
         $newColumns = 0;
         foreach ($columns as $columnName) {
             if (!in_array($columnName, $existingNames, true)) {
@@ -814,8 +914,8 @@ function bkImport(PDO $db): void
         });
 
         $insertRow = $db->prepare("
-            INSERT INTO bookkeeping_rows (row_date, data, import_batch)
-            VALUES (:row_date, :data, :import_batch)
+            INSERT INTO bookkeeping_rows (row_date, data, import_batch, entity)
+            VALUES (:row_date, :data, :import_batch, '$entity')
         ");
         foreach ($cleanRows as $row) {
             $insertRow->execute([
@@ -1042,13 +1142,14 @@ function bkDeleteRows(PDO $db): void
  */
 function bkPruneEmptyColumns(PDO $db): int
 {
-    $columns = $db->query("SELECT id, name FROM bookkeeping_columns")->fetchAll();
+    $entity = bkEntity();
+    $columns = $db->query("SELECT id, name FROM bookkeeping_columns WHERE entity = '$entity'")->fetchAll();
     if (empty($columns)) {
         return 0;
     }
 
     $usedColumns = [];
-    $rows = $db->query("SELECT data FROM bookkeeping_rows")->fetchAll(PDO::FETCH_COLUMN);
+    $rows = $db->query("SELECT data FROM bookkeeping_rows WHERE entity = '$entity'")->fetchAll(PDO::FETCH_COLUMN);
     foreach ($rows as $json) {
         $data = json_decode($json, true);
         if (!is_array($data)) {

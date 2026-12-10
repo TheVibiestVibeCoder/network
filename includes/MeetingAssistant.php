@@ -46,7 +46,7 @@ class MeetingAssistant
 
     /**
      * May the signed-in person use it? The owner login always; everyone else
-     * once an admin has given them the permission (users.can_meeting). Read
+     * once an admin has given them the permission (the claude right, see Rights.php). Read
      * from the database on every request, so taking it away applies at once.
      */
     public static function allowed(): bool
@@ -62,10 +62,7 @@ class MeetingAssistant
             return false;
         }
 
-        $stmt = Database::getInstance()->prepare("SELECT can_meeting FROM users WHERE id = :id AND status = :status");
-        $stmt->execute(['id' => (int) $me['id'], 'status' => User::STATUS_ACTIVE]);
-
-        return (int) $stmt->fetchColumn() === 1;
+        return Rights::can('claude', 'write');
     }
 
     private static function apiKey(): string
@@ -106,6 +103,7 @@ class MeetingAssistant
                     WHERE t.project_id = p.id AND t.parent_todo_id IS NULL AND t.is_completed = 0) AS open_todos
             FROM projects p
             WHERE p.stage IN ($marks) AND (p.review_status IS NULL OR p.review_status <> 'pending')
+              AND " . Rights::entitySql('p.entity') . "
             ORDER BY " . Project::stageRankSql('p.stage') . " ASC, p.name COLLATE NOCASE ASC
         ");
         $stmt->execute(self::STAGES);

@@ -33,6 +33,10 @@ if (in_array($method, ['POST', 'PUT', 'DELETE'], true)) {
 
 $db = Database::getInstance();
 
+// A to-do on a project follows that project's rights (Rights.php); one on a
+// contact belongs to everybody. Checked here, before any handler runs.
+guardTodoAccess($db, $method, $_GET['action'] ?? '', $id);
+
 try {
     switch ($method) {
         case 'GET':
@@ -71,6 +75,73 @@ try {
 /**
  * Handle GET requests.
  */
+/** The project a to-do (or the to-do it mirrors) hangs on; null for none. */
+function todoProjectId(PDO $db, ?int $todoId): ?int
+{
+    if ($todoId === null || $todoId <= 0) {
+        return null;
+    }
+    $stmt = $db->prepare("
+        SELECT COALESCE(t.project_id, m.project_id)
+        FROM todos t LEFT JOIN todos m ON m.id = t.parent_todo_id
+        WHERE t.id = :id
+    ");
+    $stmt->execute(['id' => $todoId]);
+    $projectId = $stmt->fetchColumn();
+    return $projectId ? (int) $projectId : null;
+}
+
+function guardTodoAccess(PDO $db, string $method, string $action, ?int $id): void
+{
+    if ($method === 'GET') {
+        Rights::requireProject(todoProjectId($db, $id), 'read');
+        if (isset($_GET['project_id'])) {
+            Rights::requireProject((int) $_GET['project_id'], 'read');
+        }
+        return;
+    }
+    if (!in_array($method, ['POST', 'PUT', 'DELETE'], true)) {
+        return;
+    }
+
+    $input = Auth::getJsonInput();
+    $input = is_array($input) ? $input : [];
+
+    if ($method === 'POST' && $action === 'add-link') {
+        Rights::requireProject(todoProjectId($db, (int) ($input['todo_id'] ?? 0)), 'write');
+        return;
+    }
+    if ($method === 'POST' && $action === 'delete-link') {
+        $stmt = $db->prepare("SELECT todo_id FROM todo_links WHERE id = :id");
+        $stmt->execute(['id' => (int) ($input['id'] ?? 0)]);
+        Rights::requireProject(todoProjectId($db, (int) $stmt->fetchColumn()), 'write');
+        return;
+    }
+
+    // The project the to-do is on now ...
+    $current = todoProjectId($db, $id);
+    if ($current !== null && !Rights::canWriteProject($current)) {
+        // Somebody who can only read a project may still tick off (or reopen)
+        // a to-do that is theirs - and nothing else about it.
+        $mine = false;
+        if ($method === 'PUT' && Rights::canReadProject($current) && array_keys($input) === ['is_completed']) {
+            $me = Auth::currentUser();
+            $stmt = $db->prepare("SELECT assigned_to FROM todos WHERE id = :id");
+            $stmt->execute(['id' => $id]);
+            $assigned = $stmt->fetchColumn();
+            $mine = $me !== null && $assigned !== null && $assigned !== false
+                && (int) $assigned === (!empty($me['is_owner']) ? 0 : (int) $me['id']);
+        }
+        if (!$mine) {
+            Rights::requireProject($current, 'write');
+        }
+    }
+    // ... and the one it is put on.
+    if (isset($input['project_id']) && is_numeric($input['project_id'])) {
+        Rights::requireProject((int) $input['project_id'], 'write');
+    }
+}
+
 function handleGet(PDO $db, ?int $id): void
 {
     if ($id !== null) {
@@ -121,6 +192,13 @@ function handleGet(PDO $db, ?int $id): void
         $conditions[] = 't.parent_todo_id IS NULL';
     }
 
+    // Project to-dos only of the projects in view; a contact's own are everybody's.
+    $conditions[] = '(t.project_id IS NULL OR ' . Rights::entitySql('p.entity') . ')';
+    // The same for a project to-do's copy under one of the project's contacts.
+    $conditions[] = '(t.parent_todo_id IS NULL OR NOT EXISTS (
+        SELECT 1 FROM todos m JOIN projects mp ON mp.id = m.project_id
+        WHERE m.id = t.parent_todo_id AND NOT (' . Rights::entitySql('mp.entity') . ')))';
+
     if ($hasProjectFilter && !$hasContactFilter) {
         // Project-only views should show the master project row once.
         $conditions[] = 't.parent_todo_id IS NULL';
@@ -153,7 +231,8 @@ function handleGet(PDO $db, ?int $id): void
         SELECT
             t.*,
             c.name AS contact_name,
-            p.name AS project_name
+            p.name AS project_name,
+            p.entity AS project_entity
         FROM todos t
         LEFT JOIN contacts c ON c.id = t.contact_id
         LEFT JOIN projects p ON p.id = t.project_id
@@ -637,7 +716,8 @@ function getTodoById(PDO $db, int $id): ?array
         SELECT
             t.*,
             c.name AS contact_name,
-            p.name AS project_name
+            p.name AS project_name,
+            p.entity AS project_entity
         FROM todos t
         LEFT JOIN contacts c ON c.id = t.contact_id
         LEFT JOIN projects p ON p.id = t.project_id

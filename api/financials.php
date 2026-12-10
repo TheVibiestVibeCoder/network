@@ -3,8 +3,8 @@
  * Financials API Endpoint
  *
  * The Financials tab's own data: costs, the bank balance, settings
- * (includes/Financials.php). Administrators only - the tab shows the bank
- * balance and every cost we have.
+ * (includes/Financials.php). Needs the finance right - the tab shows the bank
+ * balance and every cost - and shows one organisation's money at a time.
  *
  * GET  ?action=overview         costs, balances (newest first), settings
  * POST ?action=save-cost        { id?, name, category, amount, kind, interval_months, start_month, end_month, day }
@@ -36,10 +36,15 @@ if (!Auth::isAuthenticated()) {
     echo json_encode(['error' => 'Unauthorized']);
     exit;
 }
-Auth::requireAdmin();
-
 $method = $_SERVER['REQUEST_METHOD'];
 $action = $_GET['action'] ?? '';
+
+// The finance right (Rights.php): reading shows the tab, writing changes
+// costs, balances, debts and settings. One organisation's money at a time.
+Rights::require('finance', $method === 'GET' ? 'read' : 'write');
+if (Rights::moneyEntity() === null) {
+    Rights::refuse();
+}
 
 if ($method === 'POST') {
     Auth::requireCsrfToken();
@@ -152,6 +157,9 @@ try {
             break;
 
         case 'link-invoice':
+            if (!empty($input['project_id']) && is_numeric($input['project_id'])) {
+                Rights::requireProject((int) $input['project_id'], 'read');
+            }
             InvoiceArchive::link(Database::getInstance(), (string) ($input['number'] ?? ''), $input);
             finJson(['success' => true, 'data' => $model->overview()]);
             break;

@@ -37,6 +37,10 @@ if (in_array($method, ['POST', 'PUT', 'DELETE'], true)) {
 // Initialize project model
 $projectModel = new Project();
 
+// Whose projects the caller may read and change (Rights.php) - checked here,
+// before any handler runs, so no action can forget it.
+guardProjectAccess($projectModel, $method, $action, $id);
+
 try {
     switch ($method) {
         case 'GET':
@@ -62,6 +66,105 @@ try {
 } catch (Throwable $e) {
     http_response_code(500);
     echo json_encode(['error' => 'An internal error occurred']);
+}
+
+/**
+ * Refuse what the caller's rights do not cover.
+ *
+ * Reading one project needs the right to read its entity; every change needs
+ * the right to write it. Lists are narrowed in the model (Rights::entitySql).
+ */
+function guardProjectAccess(Project $model, string $method, string $action, ?int $id): void
+{
+    $db = Database::getInstance();
+    $input = in_array($method, ['POST', 'PUT', 'DELETE'], true) ? Auth::getJsonInput() : null;
+    $input = is_array($input) ? $input : [];
+    $bodyProject = parsePositiveId($input['project_id'] ?? null);
+
+    if ($method === 'GET') {
+        if ($id !== null) {
+            Rights::requireProject($id, 'read');
+        }
+        return;
+    }
+
+    if ($method === 'POST') {
+        switch ($action) {
+            case 'save-products':
+            case 'add-product':
+                if (Rights::writableEntities() === []) {
+                    Rights::refuse();
+                }
+                return;
+            case 'summary-refresh':
+                Rights::requireProject(parsePositiveId($_GET['id'] ?? null), 'read');
+                return;
+            case 'mark-payments-paid':
+            case 'link-payments':
+                foreach (is_array($input['payments'] ?? null) ? $input['payments'] : [] as $item) {
+                    Rights::requireProject(is_array($item) ? parsePositiveId($item['project_id'] ?? null) : null, 'write');
+                }
+                return;
+            case 'archive-reason':
+            case 'restore':
+            case 'purge':
+                $archiveId = parsePositiveId($input['id'] ?? null);
+                $entity = $archiveId === null ? null : ProjectArchive::entityOf($db, $archiveId);
+                if ($entity !== null && !Rights::canWriteEntity($entity)) {
+                    Rights::refuse();
+                }
+                return;
+            case 'assign-contact':
+            case 'assign-tag':
+            case 'add-note':
+                Rights::requireProject($bodyProject, 'write');
+                return;
+            default:
+                // A new project: in an entity the caller may write.
+                $entity = newProjectEntity($input);
+                if ($entity === null || !Rights::canWriteEntity($entity)) {
+                    Rights::refuse($entity === null && Rights::writableEntities() !== []
+                        ? 'Please choose whose project this is.'
+                        : 'You cannot create projects here.');
+                }
+                return;
+        }
+    }
+
+    if ($method === 'PUT') {
+        Rights::requireProject($id, 'write');
+        // Moving a project to the other entity needs the right to write there too.
+        $entity = Rights::normalizeEntity($input['entity'] ?? null);
+        if ($entity !== null && !Rights::canWriteEntity($entity)) {
+            Rights::refuse();
+        }
+        return;
+    }
+
+    if ($method === 'DELETE') {
+        if ($action === 'unassign-contact' || $action === 'unassign-tag') {
+            Rights::requireProject($bodyProject, 'write');
+        } elseif ($action === 'delete-note') {
+            $note = $id !== null ? $model->getNoteById($id) : null;
+            Rights::requireProject($note ? (int) $note['project_id'] : null, 'write');
+        } else {
+            Rights::requireProject($id, 'write');
+        }
+    }
+}
+
+/**
+ * Whose project a new one is: what was sent, else the one entity the caller
+ * can write at all. Null when it has to be chosen.
+ */
+function newProjectEntity(array $input): ?string
+{
+    $entity = Rights::normalizeEntity($input['entity'] ?? null);
+    if ($entity !== null) {
+        return $entity;
+    }
+    $writable = Rights::writableEntities();
+    return count($writable) === 1 ? $writable[0] : null;
 }
 
 /**
@@ -171,6 +274,12 @@ function handleGet(Project $model, string $action, ?int $id): void
 
         echo json_encode(['success' => true, 'data' => $project]);
         return;
+    }
+
+    // Financials plans one organisation's money at a time: with ?scope=money
+    // the list is that organisation's projects only (Rights::moneyEntity()).
+    if (($_GET['scope'] ?? '') === 'money' && Rights::moneyEntity() !== null) {
+        Rights::setView(Rights::moneyEntity());
     }
 
     // Get all projects with optional search and sort
@@ -553,6 +662,7 @@ function handlePost(Project $model, string $action): void
     $sanitized += companiesAndProduct($input);
 
     // Create project
+    $sanitized['entity'] = newProjectEntity($input);
     $id = $model->create($sanitized);
     $project = $model->getById($id);
     logProjectActivityEvent('created', $project, null);
@@ -698,6 +808,9 @@ function handlePut(Project $model, ?int $id): void
         $sanitized['payments'] = $payments;
     }
     $sanitized += companiesAndProduct($input);
+    if (Rights::normalizeEntity($input['entity'] ?? null) !== null) {
+        $sanitized['entity'] = Rights::normalizeEntity($input['entity']);
+    }
 
     // Update project
     $model->update($id, $sanitized);
@@ -1020,6 +1133,7 @@ function detectProjectChangedFields(?array $before, ?array $after): array
         'company' => 'Firma',
         'start_date' => 'Startdatum',
         'stage' => 'Phase',
+        'entity' => 'Zugehörigkeit',
         'success_chance' => 'Erfolgschance',
         'budget_min' => 'Budget Min',
         'budget_max' => 'Budget Max',

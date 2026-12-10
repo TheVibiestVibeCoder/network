@@ -89,11 +89,13 @@ class InvoiceArchive
     }
 
     /** Every archived invoice, oldest number first. */
-    public static function all(PDO $db): array
+    public static function all(PDO $db, ?string $entity = null): array
     {
+        // Whose invoices: one organisation's (Rights::ENTITIES).
+        $entity = Rights::normalizeEntity($entity) ?? Rights::moneyEntity() ?? Rights::DEFAULT_ENTITY;
         $rows = $db->query("
             SELECT id, invoice_number, kind, invoice_date, due_date, paid_date, customer, contact, subject, net, vat, gross
-            FROM invoice_archive ORDER BY invoice_date, invoice_number
+            FROM invoice_archive WHERE entity = '$entity' ORDER BY invoice_date, invoice_number
         ")->fetchAll();
         foreach ($rows as &$row) {
             $row['id'] = (int) $row['id'];
@@ -121,12 +123,14 @@ class InvoiceArchive
             $clean[] = self::cleanRow(is_array($row) ? $row : [], $i + 1);
         }
         $actor = Auth::actor();
+        // They become the invoices of the organisation whose money is in view.
+        $entity = Rights::moneyEntity() ?? Rights::DEFAULT_ENTITY;
         $exists = $db->prepare("SELECT 1 FROM invoice_archive WHERE invoice_number = :n");
         $save = $db->prepare("
             INSERT INTO invoice_archive (invoice_number, kind, invoice_date, due_date, paid_date, customer, contact, subject,
-                net, vat, gross, created_by, created_by_name)
-            VALUES (:n, :kind, :d, :due, :paid, :customer, :contact, :subject, :net, :vat, :gross, :a, :an)
-            ON CONFLICT(invoice_number) DO UPDATE SET kind = excluded.kind, invoice_date = excluded.invoice_date,
+                net, vat, gross, created_by, created_by_name, entity)
+            VALUES (:n, :kind, :d, :due, :paid, :customer, :contact, :subject, :net, :vat, :gross, :a, :an, '$entity')
+            ON CONFLICT(invoice_number) DO UPDATE SET entity = excluded.entity, kind = excluded.kind, invoice_date = excluded.invoice_date,
                 due_date = excluded.due_date, paid_date = excluded.paid_date, customer = excluded.customer,
                 contact = excluded.contact, subject = excluded.subject, net = excluded.net, vat = excluded.vat,
                 gross = excluded.gross
@@ -148,7 +152,8 @@ class InvoiceArchive
 
     public static function delete(PDO $db, int $id): void
     {
-        $db->prepare("DELETE FROM invoice_archive WHERE id = :id")->execute(['id' => $id]);
+        $entity = Rights::moneyEntity() ?? Rights::DEFAULT_ENTITY;
+        $db->prepare("DELETE FROM invoice_archive WHERE id = :id AND entity = '$entity'")->execute(['id' => $id]);
     }
 
     private static function cleanRow(array $row, int $line): array

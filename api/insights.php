@@ -27,7 +27,8 @@ if (!Auth::isAuthenticated()) {
     echo json_encode(['error' => 'Unauthorized']);
     exit;
 }
-Auth::requireAdmin();
+// Insights is part of the finance right; what it shows follows the entities in view.
+Rights::require('finance');
 
 $action = $_GET['action'] ?? '';
 

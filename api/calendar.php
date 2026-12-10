@@ -143,6 +143,9 @@ try {
             $input = calendarInput();
             $uid = trim((string) ($input['uid'] ?? ''));
             requireVisibleEvent($uid, $viewer);
+            if (($input['type'] ?? '') === 'project') {
+                Rights::requireProject((int) ($input['target_id'] ?? 0), 'read');
+            }
             CalendarLinks::add($uid, (string) ($input['type'] ?? ''), (int) ($input['target_id'] ?? 0), $viewer['user_id']);
             calendarRespond(200, ['success' => true, 'data' => ['links' => CalendarLinks::forEvent($uid)]]);
             break;
@@ -156,6 +159,9 @@ try {
             calendarRespond(200, ['success' => true, 'data' => ['links' => CalendarLinks::forEvent($uid)]]);
             break;
         case 'GET linked':
+            if (($_GET['type'] ?? '') === 'project') {
+                Rights::requireProject((int) ($_GET['id'] ?? 0), 'read');
+            }
             calendarRespond(200, ['success' => true, 'data' => CalendarLinks::appointments((string) ($_GET['type'] ?? ''), (int) ($_GET['id'] ?? 0), $viewer)]);
             break;
         case 'GET link_targets':

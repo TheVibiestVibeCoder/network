@@ -20,6 +20,8 @@ if (!defined('APP_ROOT')) {
 // Auth resolves accounts through the User model, so every entry point that
 // pulls in auth.php gets it without having to remember the extra require.
 require_once APP_ROOT . '/includes/User.php';
+require_once APP_ROOT . '/includes/UserPrefs.php';
+require_once APP_ROOT . '/includes/Rights.php';
 
 class Auth
 {
@@ -301,6 +303,12 @@ class Auth
     public static function actAs(?int $id, string $name): void
     {
         self::$actorOverride = ['id' => $id, 'name' => $name];
+    }
+
+    /** Is this request Claude's API (api/mcp.php), acting for the whole CRM? */
+    public static function isApiActor(): bool
+    {
+        return self::$actorOverride !== null;
     }
 
     /**
