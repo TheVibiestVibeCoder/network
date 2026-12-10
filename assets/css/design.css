@@ -15987,7 +15987,9 @@ button.fin-sc-dot:focus-visible {
 #insPage .ins-sk-flow[data-drill].is-picked { opacity: 0.5; }
 #insPage .ins-donut circle[data-drill].is-picked { stroke-width: 22; }
 #insPage .ins-half circle[data-drill].is-picked { stroke-width: 24; }
-#insPage svg [data-drill]:focus-visible { outline: none; filter: brightness(1.12); }
+#insPage svg [data-drill]:focus { outline: none; }
+#insPage svg [data-drill]:focus-visible { filter: brightness(1.12); }
+#insPage [data-drill]:focus:not(:focus-visible) { outline: none; }
 
 /* Labels drawn over the funnel's blocks let the click through to them. */
 #insPage .ins-sk-stage, #insPage .ins-sk-rate { pointer-events: none; }

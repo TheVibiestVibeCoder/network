@@ -1069,6 +1069,13 @@
                 render();
             }
         });
+        // A part of a chart clicked with the mouse takes no focus: the
+        // browser would draw its focus ring as a square around it (a ring's
+        // whole box). From the keyboard it still does (design.css).
+        els.page.addEventListener('mousedown', e => {
+            const drill = e.target.closest('[data-drill]');
+            if (drill && !e.target.closest('button, a, input, select')) e.preventDefault();
+        });
         els.page.addEventListener('click', e => {
             const project = e.target.closest('[data-project]');
             const company = e.target.closest('[data-company]');
