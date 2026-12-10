@@ -16597,3 +16597,6 @@ button.scope-rail:hover { background: var(--c-tint-3); }
     line-height: 1;
     vertical-align: middle;
 }
+
+/* Timeline: the name's light halo (for reading it on a hatched bar) is not for the mark. */
+.ptl-name .entity-chip { text-shadow: none; }
