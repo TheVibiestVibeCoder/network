@@ -17028,3 +17028,10 @@ button.scope-rail:hover { background: var(--c-tint-3); }
     .wn-tile, .wn-intro-name { animation: none; opacity: 1; }
     .wn-tile { transform: rotate(var(--turn)); }
 }
+
+/* A project card's face: no white ring, whatever is behind it - on a
+   proposed project's tinted card the ring showed as a frame. */
+#projectsView .project-card .assignee-chip.has-photo {
+    border-color: transparent;
+    box-shadow: none;
+}
