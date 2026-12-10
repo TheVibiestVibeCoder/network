@@ -568,8 +568,8 @@
     }
 
     function renderSales(parts) {
-        return `${inflowCard(parts.inflow)}
-            ${funnelCard(parts.funnel)}
+        return `${funnelCard(parts.funnel)}
+            ${inflowCard(parts.inflow)}
             ${orderSizeCard(parts.orderSizes)}`;
     }
 
