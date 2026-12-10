@@ -16600,3 +16600,19 @@ button.scope-rail:hover { background: var(--c-tint-3); }
 
 /* Timeline: the name's light halo (for reading it on a hatched bar) is not for the mark. */
 .ptl-name .entity-chip { text-shadow: none; }
+
+
+/* Financials, liquidity folded: VAT past its due day, as a pill. */
+.fin-suggest-pill.is-warn {
+    background: var(--c-warning-soft);
+    color: var(--c-warning-ink);
+}
+
+.fin-suggest-pill.is-warn:hover {
+    background: color-mix(in srgb, var(--c-warning) 22%, transparent);
+}
+
+.fin-suggest-pill.is-warn svg {
+    width: 13px;
+    height: 13px;
+}

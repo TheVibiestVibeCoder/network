@@ -480,10 +480,10 @@
                 <span class="fin-kpi-label">Fixed costs</span>
                 <span class="fin-kpi-value">${esc(euro(k.fixedPerMonth))}<span class="fin-kpi-unit">per month</span></span>
                 <span class="fin-kpi-sub" title="Fixed and planned costs and repayments"><strong>${esc(euro(total))}</strong> ${esc(span)}</span>
-                ${tiles([
+                ${state.costsOpen ? tiles([
                     { label: 'Fixed', value: euro(k.fixedTotal), sub: `${euro(k.fixedPerMonth)}/month` },
                     { label: 'Planned', value: euro(k.plannedTotal + k.debtTotal), sub: plannedNote }
-                ])}
+                ]) : ''}
                 ${suggestions && !state.costsOpen ? `<button type="button" class="fin-suggest-pill" data-fin-costs data-fin-focus="costs-suggest"
                     title="Recurring payments in Bookkeeping that are not among the fixed costs yet">${ICON.repeat}${esc(plural(suggestions, 'suggestion'))}</button>` : ''}
                 ${state.costsOpen ? costsPanel() : ''}
@@ -529,13 +529,14 @@
                 <span class="fin-kpi-label">Liquidity</span>
                 <span class="fin-kpi-value${b && b.amount < 0 ? ' is-neg' : ''}">${b ? esc(money(b.amount)) : '—'}</span>
                 <span class="fin-kpi-sub" title="${esc(balanceNote())}">${b ? 'Bank balance today' : 'Enter today’s balance to plan from it'}</span>
-                ${tiles([
+                ${!state.folds.liquidity ? vatOverduePill() : ''}
+                ${state.folds.liquidity ? tiles([
                     // Not for an organisation that settles no VAT.
                     ...(noVat() ? [] : [vatTile()]),
                     { label: 'Lasts until', scenario: true, value: lasts, valueCls: lastsTone, tone: lastsTone, sub: 'above zero',
                         title: 'The last month before the balance would fall below zero' }
-                ])}
-                ${state.vatOpen && !noVat() ? vatPanel() : ''}
+                ]) : ''}
+                ${state.folds.liquidity && state.vatOpen && !noVat() ? vatPanel() : ''}
                 ${state.folds.liquidity ? tiles([
                     { label: 'Low point', value: low && b ? money(low.amount) : '—', sub: low ? low.label : '', valueCls: lowTone },
                     { label: 'Buffer', sub: p.settings.buffer > 0 ? 'always keep' : '',
@@ -562,6 +563,20 @@
     /** The organisation whose money this is settles no VAT (the association): no tile, no quarters. */
     function noVat() {
         return ((state.overview || {}).settings || {}).vat === false;
+    }
+
+    /**
+     * With the liquidity card folded its tiles are out of sight - but VAT
+     * past its due day is a deadline, not a figure: it stays as one small
+     * pill that opens the details at the quarters.
+     */
+    function vatOverduePill() {
+        if (noVat()) return '';
+        const next = state.plan.kpis.vatNext;
+        if (!next || !next.overdue) return '';
+        const q = next.label.split(' ')[0];
+        return `<button type="button" class="fin-suggest-pill is-warn" data-fin-vat-overdue data-fin-focus="vat"
+                    title="${esc(next.label)} was due ${esc(dayName(next.due))} and is not linked to a payment yet">${ICON.warn}VAT ${esc(q)} overdue</button>`;
     }
 
     function vatTile() {
@@ -705,12 +720,12 @@
                 <span class="fin-kpi-label">Net result YTD</span>
                 <span class="fin-kpi-value ${tone(y.actual)}">${esc(signed(y.actual))}</span>
                 <span class="fin-kpi-sub">Jan 1 – ${esc(dayName(todayIso()))}, without VAT</span>
-                ${tiles([
+                ${open ? tiles([
                     { label: `Projected ${y.year}`, scenario: true, value: signed(y.projected), valueCls: tone(y.projected), tone: tone(y.projected),
                         sub: 'at year end', title: 'Where the year ends: the result so far plus what the plan nets until December' },
                     { label: 'Until December', scenario: true, value: signed(y.planned), valueCls: tone(y.planned), sub: 'what the plan still nets',
                         title: `${euro(y.incomeRest)} still to come in, ${euro(y.costsRest)} still to pay` }
-                ])}
+                ]) : ''}
                 ${open ? tiles([
                     { label: 'Received', icon: ICON.up, cls: 'is-up', value: signed(y.income), sub: `${euro(y.revenue)} for ${y.year}`,
                         title: `Jan – Dec ${y.year}: ${euro(y.income)} so far + ${euro(y.incomeRest)} open` },
@@ -2246,6 +2261,14 @@
                 renderKpis();
                 const btn = els.finKpis.querySelector('[data-fin-buffer]');
                 if (btn) btn.focus();
+            } else if (t.hasAttribute('data-fin-vat-overdue')) {
+                state.folds.liquidity = true;
+                state.vatOpen = true;
+                state.vatError = '';
+                try { localStorage.setItem(FOLD_KEY + 'liquidity', '1'); } catch (err) { /* this visit only */ }
+                renderKpis();
+                const again = els.finKpis.querySelector('[data-fin-focus="vat"]');
+                if (again) again.focus();
             } else if (t.hasAttribute('data-fin-vat')) {
                 state.vatOpen = !state.vatOpen;
                 state.vatError = '';
@@ -2264,7 +2287,10 @@
             } else if (t.hasAttribute('data-fin-fold')) {
                 const key = t.getAttribute('data-fin-fold');
                 state.folds[key] = !state.folds[key];
-                if (key === 'liquidity' && !state.folds[key]) state.bufferOpen = false;
+                if (key === 'liquidity' && !state.folds[key]) {
+                    state.bufferOpen = false;
+                    state.vatOpen = false;
+                }
                 try { localStorage.setItem(FOLD_KEY + key, state.folds[key] ? '1' : '0'); } catch (e) { /* this visit only */ }
                 const months = key === 'past' || key === 'lastYear';
                 const host = months ? els.finMonths : key === 'invoices' ? els.finInvoices : els.finKpis;
