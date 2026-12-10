@@ -1370,14 +1370,33 @@ final class McpService
         } else {
             $this->fetchProject($projectId);
         }
-        $comment = $this->comment($p);
 
-        $result = Database::transactional(function (PDO $db) use ($title, $description, $dueDate, $priority, $contactId, $projectId, $comment) {
+        // Whose to-do: the team member named, else the person Claude works
+        // for. The connector has one shared login, so the CRM cannot tell who
+        // that is - Claude says it in requested_by. Good enough for a default
+        // on a proposal; not a right to anything.
+        $requestedBy = $this->str($p, 'requested_by', 255);
+        $assignee = ['id' => null, 'name' => null];
+        if (array_key_exists('assigned_to', $p) && $p['assigned_to'] !== null && $p['assigned_to'] !== '') {
+            $assignee = $this->resolveAssignee($p['assigned_to']);
+        } elseif ($requestedBy !== null) {
+            $assignee = $this->teamMemberByName($requestedBy);
+        }
+
+        $comment = $this->comment($p);
+        if ($requestedBy !== null) {
+            $for = 'Für ' . $requestedBy;
+            $comment = $comment === null ? $for : $for . ': ' . $comment;
+        }
+
+        $result = Database::transactional(function (PDO $db) use ($title, $description, $dueDate, $priority, $contactId, $projectId, $comment, $assignee, $requestedBy) {
             $actor = Auth::actor();
             $insert = $db->prepare("
                 INSERT INTO todos (title, description, due_date, priority, is_completed, contact_id, project_id, parent_todo_id,
+                                   assigned_to, assigned_to_name,
                                    created_by, created_by_name, updated_by, updated_by_name, review_status)
                 VALUES (:title, :description, :due_date, :priority, 0, :contact_id, :project_id, :parent,
+                        :assigned_to, :assigned_to_name,
                         :actor_id, :actor_name, :actor_id2, :actor_name2, 'pending')
             ");
 
@@ -1392,8 +1411,12 @@ final class McpService
                 'actor_name2' => $actor['name'],
             ];
 
-            $insert->execute($row + ['contact_id' => $contactId, 'project_id' => $projectId, 'parent' => null]);
+            // The assignee sits on the to-do itself, as api/assign.php keeps it.
+            $insert->execute($row + ['contact_id' => $contactId, 'project_id' => $projectId, 'parent' => null,
+                                     'assigned_to' => $assignee['id'], 'assigned_to_name' => $assignee['name']]);
             $todoId = (int) $db->lastInsertId();
+            // Shows as new for the assignee once the to-do is accepted.
+            AssignmentFeed::record($db, 'todo', $todoId, $assignee['id'], null, MCP_ACTOR_NAME);
 
             // A project to-do is mirrored to each of the project's contacts,
             // exactly as todos.php does it.
@@ -1401,19 +1424,23 @@ final class McpService
                 $contacts = $db->prepare("SELECT contact_id FROM project_contacts WHERE project_id = :p ORDER BY contact_id");
                 $contacts->execute(['p' => $projectId]);
                 foreach ($contacts->fetchAll(PDO::FETCH_COLUMN) as $cid) {
-                    $insert->execute($row + ['contact_id' => (int) $cid, 'project_id' => $projectId, 'parent' => $todoId]);
+                    $insert->execute($row + ['contact_id' => (int) $cid, 'project_id' => $projectId, 'parent' => $todoId,
+                                             'assigned_to' => null, 'assigned_to_name' => null]);
                 }
             }
 
             $reviewId = ReviewQueue::add('create', 'todo', $todoId, $title, array_filter([
                 'title' => $title, 'description' => $description, 'due_date' => $dueDate, 'priority' => $priority,
                 'contact_id' => $contactId, 'project_id' => $projectId,
+                'assigned_to' => $assignee['id'], 'assigned_to_name' => $assignee['name'], 'requested_by' => $requestedBy,
             ], fn($v) => $v !== null), null, $comment);
 
             return ['id' => $todoId, 'review_id' => $reviewId];
         });
 
-        return $this->proposed('todo_id', $result['id'], $result['review_id'], 'The to-do was created as a proposal.');
+        return $this->proposed('todo_id', $result['id'], $result['review_id'], 'The to-do was created as a proposal'
+            . ($assignee['name'] !== null ? ', assigned to ' . $assignee['name'] : ', assigned to nobody') . '.')
+            + ['assigned_to' => $assignee['id'], 'assigned_to_name' => $assignee['name']];
     }
 
     private function todosUpdate(array $p): array
@@ -2020,6 +2047,32 @@ final class McpService
         }
 
         return ['id' => (int) $user['id'], 'name' => (string) $user['name']];
+    }
+
+    /**
+     * The team member a name means: the whole name, or else the first name,
+     * ignoring case - among those who can be assigned work. Anything else is
+     * refused with the team's names, so Claude can ask whom it means.
+     */
+    private function teamMemberByName(string $name): array
+    {
+        $team = $this->db->query("SELECT id, name FROM users WHERE status <> 'disabled' ORDER BY name COLLATE NOCASE")->fetchAll();
+        $wanted = mb_strtolower(trim(preg_replace('/\s+/u', ' ', $name)));
+        $first = fn(string $full) => mb_strtolower(explode(' ', trim($full))[0]);
+
+        $hits = array_values(array_filter($team, fn($u) => mb_strtolower(trim((string) $u['name'])) === $wanted));
+        if (!$hits) {
+            $hits = array_values(array_filter($team, fn($u) => $first((string) $u['name']) === $wanted));
+        }
+        if (count($hits) === 1) {
+            return ['id' => (int) $hits[0]['id'], 'name' => (string) $hits[0]['name']];
+        }
+
+        $names = implode(', ', array_column($team, 'name'));
+        throw new McpError(($hits
+            ? '"' . $name . '" fits more than one team member (' . implode(', ', array_column($hits, 'name')) . ').'
+            : '"' . $name . '" is not a team member.')
+            . ' Ask the user whom the to-do is for, then pass assigned_to with their id from meta. Team: ' . $names . '.', 422);
     }
 
     private function proposalsFor(string $type, int $id): array

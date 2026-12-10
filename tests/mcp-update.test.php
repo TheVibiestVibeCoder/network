@@ -171,6 +171,47 @@ test('meta names the organisations and the "org" parameter', function () {
 });
 
 // =============================================================================
+// 1a. Whose to-do
+// =============================================================================
+
+test('todos.create with assigned_to: on the pending to-do, in the feed, in the proposal', function () {
+    $r = mcp('todos.create', ['title' => 'Angebot schreiben', 'project_id' => 1, 'assigned_to' => 4, 'requested_by' => 'Livio']);
+    eq($r['assigned_to_name'], 'Vivian Lösch', 'answer');
+    $todo = row("SELECT assigned_to, assigned_to_name, review_status FROM todos WHERE id = :id", ['id' => $r['todo_id']]);
+    eq([(int) $todo['assigned_to'], $todo['assigned_to_name'], $todo['review_status']], [4, 'Vivian Lösch', 'pending'], 'to-do');
+    eq((int) value("SELECT assigned_to FROM assignment_events WHERE record_type = 'todo' AND record_id = :id", ['id' => $r['todo_id']]), 4, 'feed');
+    $item = review($r['review_id']);
+    eq($item['payload']['assigned_to_name'], 'Vivian Lösch', 'payload');
+    eq($item['payload']['requested_by'], 'Livio', 'requested_by in payload');
+    eq($item['comment'], 'Für Livio', 'comment says for whom');
+    eq((int) value("SELECT COUNT(*) FROM todos WHERE parent_todo_id = :id", ['id' => $r['todo_id']]), 1, 'mirrored to the contact');
+});
+
+test('todos.create without assigned_to gives it to requested_by (first or whole name, any case)', function () {
+    $r = mcp('todos.create', ['title' => 'Rückruf', 'contact_id' => 1, 'requested_by' => 'livio', 'reason' => 'aus dem Chat']);
+    eq($r['assigned_to_name'], 'Livio Zalozieckyj', 'first name');
+    eq(review($r['review_id'])['comment'], 'Für livio: aus dem Chat', 'comment with reason');
+
+    $r = mcp('todos.create', ['title' => 'Rückruf 2', 'contact_id' => 1, 'requested_by' => 'markus schwinghammer']);
+    eq($r['assigned_to'], 3, 'whole name wins over an ambiguous first name');
+});
+
+test('todos.create refuses an ambiguous or unknown requested_by with the team names', function () {
+    $before = (int) value("SELECT COUNT(*) FROM todos");
+    $msg = refused('todos.create', ['title' => 'X', 'contact_id' => 1, 'requested_by' => 'Markus']);
+    ok(str_contains($msg, 'more than one') && str_contains($msg, 'Markus Berger'), 'ambiguous: ' . $msg);
+    $msg = refused('todos.create', ['title' => 'X', 'contact_id' => 1, 'requested_by' => 'Gerda']);
+    ok(str_contains($msg, 'not a team member') && str_contains($msg, 'Vivian Lösch') && !str_contains($msg, 'Gerda Gone'), 'unknown: ' . $msg);
+    eq((int) value("SELECT COUNT(*) FROM todos"), $before, 'nothing written');
+});
+
+test('todos.create without either stays unassigned; a disabled assignee is refused', function () {
+    $r = mcp('todos.create', ['title' => 'Offen', 'contact_id' => 1]);
+    eq($r['assigned_to'], null, 'nobody');
+    ok(str_contains(refused('todos.create', ['title' => 'X', 'contact_id' => 1, 'assigned_to' => 6]), 'cannot be assigned'), 'disabled');
+});
+
+// =============================================================================
 
 $failed = 0;
 foreach ($results as [$name, $passed, $message]) {
