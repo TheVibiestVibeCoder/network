@@ -16055,7 +16055,6 @@ button.fin-sc-dot:focus-visible {
 .ins-pop-sec + .ins-pop-sec { margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--c-line-2); }
 .ins-pop-h { display: flex; justify-content: space-between; gap: 12px; margin: 4px 10px 4px; font: 600 var(--t-xs)/1.4 var(--font); color: var(--c-ink-2); }
 .ins-pop-h span:last-child { font-weight: 500; color: var(--c-ink-3); }
-.ins-pop-sum { margin: 2px 10px 4px; font-size: var(--t-xs); color: var(--c-ink-3); }
 .ins-pop-list { margin: 0; padding: 0; list-style: none; }
 
 .ins-pop-row {
@@ -16080,8 +16079,6 @@ button.ins-pop-row:hover, button.ins-pop-row:focus-visible { background: var(--c
 .ins-pop-main small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--t-xs); color: var(--c-ink-3); }
 .ins-pop-v { display: flex; flex-direction: column; align-items: flex-end; gap: 1px; font: 600 var(--t-sm)/1.35 var(--font); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .ins-pop-v small { font-size: var(--t-xs); font-weight: 500; color: var(--c-ink-3); }
-.ins-pop-st.is-won { color: var(--c-success-ink); }
-.ins-pop-st.is-lost { color: var(--c-danger-ink); }
 .ins-pop-empty, .ins-pop-more { margin: 10px; font-size: var(--t-sm); color: var(--c-ink-3); }
 
 @media (max-width: 700px) {
