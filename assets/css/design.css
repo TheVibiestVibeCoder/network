@@ -16186,8 +16186,18 @@ details.bk-import-fields[open] .bk-import-fields-act { visibility: hidden; }
 
 .entity-chip--da { background: var(--entity-da); }
 
-.project-card-title .entity-chip,
-.project-row-main .entity-chip,
+/* A project card: the mark under the face of whoever has the project (or
+   in its place when nobody has). In a row of the list: before the face. */
+.project-card-corner {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 6px;
+    flex-shrink: 0;
+}
+
+.project-row-assignee { align-items: center; gap: 8px; }
+
 .home-row-title .entity-chip,
 .ptl-name .entity-chip,
 .todo-group-title-wrap .entity-chip {

@@ -4744,12 +4744,12 @@
      * full name in the tooltip - or, while the projects are grouped by
      * product, its stage, as the group heading names the product already.
      */
-    /** After a project's name: its tag (titleMark) and, while both organisations are in view, whose it is. */
-    function titleTag(project) {
-        return titleMark(project) + (window.CRMScope ? window.CRMScope.chip(project.entity) : '');
+    /** Whose project (DC / DA), while both organisations are in view - under the assignee's face on a card, beside it in a row. */
+    function entityMark(project) {
+        return window.CRMScope ? window.CRMScope.chip(project.entity) : '';
     }
 
-    function titleMark(project) {
+    function titleTag(project) {
         if (state.projectSortField === 'product') {
             const stage = project.stage || 'Lead';
             return `<span class="title-tag is-stage stage-${escapeHtml(stage.toLowerCase().replace(/ /g, '-'))}" title="${escapeHtml(window.CRMFormat.stage(stage))}">${escapeHtml(window.CRMFormat.stage(stage))}</span>`;
@@ -4930,7 +4930,7 @@
                         ${isProposed ? `<div class="project-card-review">${reviewBadge(project)}</div>` : ''}
                         ${!isProposed && reviewChangeBadge(project, 'project') ? `<div class="project-card-review">${reviewChangeBadge(project, 'project')}</div>` : ''}
                     </div>
-                    ${claudeSlot(project)}
+                    <div class="project-card-corner">${claudeSlot(project)}${entityMark(project)}</div>
                 </div>
                 <div class="project-card-bottom">
                     <div class="project-card-foot">
@@ -4974,7 +4974,7 @@
                 <span class="project-row-chance">${chance !== null && !isComplete
                     ? `<span class="project-chance-ring" style="--chance:${chance}" aria-hidden="true"></span>${chance}%`
                     : ''}</span>
-                <span class="project-row-assignee">${claudeSlot(project)}</span>
+                <span class="project-row-assignee">${entityMark(project)}${claudeSlot(project)}</span>
             </article>
         `;
     }

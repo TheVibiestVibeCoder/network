@@ -14,6 +14,7 @@
  *   active                the entities in view
  *   both                  more than one in view (then lists mark each project)
  *   money                 whose books Bookkeeping and Financials show
+ *   hasVat(entity)        whether that organisation settles VAT (the association does not)
  *   can(right, level)     e.g. can('finance', 'write')
  *   canWrite(entity)      may this person change that entity's projects?
  *   name(entity)          'Disinfo Consulting'
@@ -77,6 +78,10 @@
         },
         name(entity) {
             return byKey[entity] ? byKey[entity].name : '';
+        },
+        /** Does that organisation settle VAT? The association does not. */
+        hasVat(entity) {
+            return !byKey[entity] || byKey[entity].vat !== false;
         },
         short(entity) {
             return byKey[entity] ? byKey[entity].short : '';

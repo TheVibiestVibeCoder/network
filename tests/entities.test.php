@@ -440,6 +440,25 @@ test('bank rows are imported into one organisation\'s books', function () use ($
     $as['admin']->view('both');
 });
 
+test('the association settles no VAT: no quarters, and a row counts in full', function () use ($as, $db) {
+    $settings = fn(Browser $b) => $b->get('/api/financials.php?action=overview')['json']['data']['settings'];
+    eq($settings($as['money'])['vat'], false, 'the association');
+    $as['admin']->view('dc');
+    eq($settings($as['admin'])['vat'], true, 'the company');
+    $as['admin']->view('both');
+
+    // An invoice with VAT on the association's bank row: the row carries none.
+    $rowId = (int) $db->query("SELECT id FROM bookkeeping_rows WHERE entity = 'da'")->fetchColumn();
+    $db->prepare("INSERT INTO bookkeeping_pdfs (row_id, original_name, stored_name, file_size, entity, invoice_data)
+                  VALUES (:r, 'hall.pdf', 'hall.pdf', 1, 'da', :d)")
+        ->execute(['r' => $rowId, 'd' => json_encode(['kind' => 'invoice', 'gross' => 50, 'net' => 41.67, 'vat' => 8.33, 'currency' => 'EUR'])]);
+    $rows = Cashflow::bankRows($db, 'da')['rows'];
+    eq(count($rows), 1, 'the row');
+    eq($rows[0]['vat'], null, 'its VAT');
+    eq(Cashflow::vatQuarters($rows, ['vat' => false, 'vat_from' => '2026-Q1'], '2026-06-01'), [], 'no quarters');
+    ok(count(Cashflow::vatQuarters($rows, ['vat_from' => '2026-Q1'], '2026-06-01')) > 0, 'where the company would have them');
+});
+
 test('Insights only counts the organisations in view', function () use ($as) {
     $history = $as['money']->get('/api/insights.php?action=data')['json']['data']['history'];
     ok(count($history) > 0, 'there is history');

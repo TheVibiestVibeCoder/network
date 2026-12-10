@@ -530,11 +530,12 @@
                 <span class="fin-kpi-value${b && b.amount < 0 ? ' is-neg' : ''}">${b ? esc(money(b.amount)) : '—'}</span>
                 <span class="fin-kpi-sub" title="${esc(balanceNote())}">${b ? 'Bank balance today' : 'Enter today’s balance to plan from it'}</span>
                 ${tiles([
-                    vatTile(),
+                    // Not for an organisation that settles no VAT.
+                    ...(noVat() ? [] : [vatTile()]),
                     { label: 'Lasts until', scenario: true, value: lasts, valueCls: lastsTone, tone: lastsTone, sub: 'above zero',
                         title: 'The last month before the balance would fall below zero' }
                 ])}
-                ${state.vatOpen ? vatPanel() : ''}
+                ${state.vatOpen && !noVat() ? vatPanel() : ''}
                 ${state.folds.liquidity ? tiles([
                     { label: 'Low point', value: low && b ? money(low.amount) : '—', sub: low ? low.label : '', valueCls: lowTone },
                     { label: 'Buffer', sub: p.settings.buffer > 0 ? 'always keep' : '',
@@ -558,6 +559,11 @@
      * not settled, today's as far as it has run - and when the next one is
      * due. A tile that opens the quarters.
      */
+    /** The organisation whose money this is settles no VAT (the association): no tile, no quarters. */
+    function noVat() {
+        return ((state.overview || {}).settings || {}).vat === false;
+    }
+
     function vatTile() {
         const k = state.plan.kpis;
         const next = k.vatNext;

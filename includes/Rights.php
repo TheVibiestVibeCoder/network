@@ -38,9 +38,17 @@ class Rights
 {
     /** The entities, in their order. The first is what existing data belongs to. */
     public const ENTITIES = [
-        'dc' => ['name' => 'Disinfo Consulting', 'word' => 'Consulting', 'short' => 'DC'],
-        'da' => ['name' => 'Disinfo Awareness', 'word' => 'Awareness', 'short' => 'DA'],
+        'dc' => ['name' => 'Disinfo Consulting', 'word' => 'Consulting', 'short' => 'DC', 'vat' => true],
+        // The association pays no VAT and gets none back: what it pays and
+        // receives counts in full, and there is no VAT to settle.
+        'da' => ['name' => 'Disinfo Awareness', 'word' => 'Awareness', 'short' => 'DA', 'vat' => false],
     ];
+
+    /** Does this organisation settle VAT (and deduct the VAT it pays)? */
+    public static function hasVat(?string $entity): bool
+    {
+        return (bool) (self::ENTITIES[$entity ?? self::DEFAULT_ENTITY]['vat'] ?? true);
+    }
 
     public const DEFAULT_ENTITY = 'dc';
 
@@ -432,7 +440,7 @@ class Rights
         foreach (self::ENTITIES as $key => $info) {
             if (self::canReadEntity($key)) {
                 $entities[] = ['key' => $key, 'name' => $info['name'], 'word' => $info['word'], 'short' => $info['short'],
-                    'write' => self::canWriteEntity($key)];
+                    'vat' => $info['vat'], 'write' => self::canWriteEntity($key)];
             }
         }
         return [

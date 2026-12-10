@@ -639,6 +639,8 @@
      *         running, settled, manual, paid, payments, overdue, nil }]
      */
     function vatQuarters(transactions, settings, today) {
+        // An organisation that settles no VAT (settings.vat === false) has no quarters.
+        if (settings && settings.vat === false) return [];
         const links = vatLinks(settings && settings.vat_links);
         const current = quarterOf(today);
         if (!current) return [];

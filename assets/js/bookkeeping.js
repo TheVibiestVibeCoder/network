@@ -800,8 +800,10 @@
         if (!sums) return;
 
         const net = sums.result + sums.vat;
+        // Books of an organisation that settles no VAT: the gross is the result.
+        const noVat = !!(window.CRMScope && !window.CRMScope.hasVat(window.CRMScope.money));
         const notes = [];
-        if (sums.open > 0) {
+        if (sums.open > 0 && !noVat) {
             notes.push(`${sums.open} entr${sums.open === 1 ? 'y has' : 'ies have'} no invoice yet, so the VAT and the net are not final.`);
         }
         if (sums.excluded > 0) {
@@ -828,6 +830,7 @@
                 <span>Gross</span>
                 <span class="${signClass(sums.result)}">${formatSigned(sums.result)}</span>
             </div>
+            ${noVat ? '' : `
             <div class="bk-breakdown-row" title="From the month's invoices: VAT we owe on our own, VAT we get back on those we paid">
                 <span>VAT</span>
                 <span class="${signClass(sums.vat)}">${formatSigned(sums.vat)}</span>
@@ -836,7 +839,7 @@
             <div class="bk-breakdown-row bk-breakdown-row--strong">
                 <span>Net${sums.open > 0 ? ' <span class="bk-breakdown-provisional">so far</span>' : ''}</span>
                 <span class="${signClass(net)}">${formatSigned(net)}</span>
-            </div>
+            </div>`}
             ${notes.map(note => `<p class="bk-breakdown-note">${note}</p>`).join('')}
         `;
 
@@ -1468,6 +1471,8 @@
      * no VAT on it, or no amount in the row.
      */
     function rowVat(row, amountColumn) {
+        // Books of an organisation that settles no VAT: every amount counts in full.
+        if (window.CRMScope && !window.CRMScope.hasVat(window.CRMScope.money)) return null;
         const invoice = row.pdf && row.pdf.invoice;
         if (!isBill(invoice) || invoice.vat === null || !amountColumn) return null;
         const amount = parseDecimalValue(row.data[amountColumn]);

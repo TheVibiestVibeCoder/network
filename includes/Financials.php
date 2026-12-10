@@ -433,6 +433,9 @@ class Financials
         }
         $dismissed = json_decode($out['dismissed_recurring'], true);
         $out['dismissed_recurring'] = is_array($dismissed) ? array_values(array_filter($dismissed, 'is_string')) : [];
+        // Not stored: whether this organisation settles VAT at all (Rights::hasVat).
+        // Without it the cashflow has no VAT quarters and Financials no VAT tile.
+        $out['vat'] = Rights::hasVat($this->entity);
         $out['vat_links'] = (object) self::cleanVatLinks(json_decode($out['vat_links'], true));
         $out['invoice_reminders'] = (object) self::cleanReminders(json_decode($out['invoice_reminders'], true));
         // Without a first quarter the tracked ones would move on with each

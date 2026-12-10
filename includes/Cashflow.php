@@ -743,6 +743,10 @@ final class Cashflow
 
     public static function vatQuarters(array $transactions, array $settings, string $today): array
     {
+        // An organisation that settles no VAT (Financials::settings) has no quarters.
+        if (($settings['vat'] ?? true) === false) {
+            return [];
+        }
         $links = self::vatLinks($settings['vat_links'] ?? null);
         $current = self::quarterOf($today);
         if (!$current) {
@@ -1161,7 +1165,8 @@ final class Cashflow
                 'no_pdf_needed' => (int) $r['no_pdf_needed'] === 1,
                 'party' => $partyColumn ? trim((string) ($r['data'][$partyColumn] ?? '')) : '',
                 'text' => implode(' ', array_map(fn($v) => is_scalar($v) || $v === null ? (string) $v : json_encode($v), array_values($r['data']))),
-                'vat' => $hasPdf ? self::rowVat($invoice, $amount) : null,
+                // Without VAT to settle a row counts in full: no VAT part.
+                'vat' => $hasPdf && Rights::hasVat($entity) ? self::rowVat($invoice, $amount) : null,
                 'open' => (!$hasPdf && (int) $r['no_pdf_needed'] !== 1)
                     || ($hasPdf && $invoice === null && ($r['invoice_error'] === null || $r['invoice_error'] === '') && $reader),
                 'data' => $r['data'],
