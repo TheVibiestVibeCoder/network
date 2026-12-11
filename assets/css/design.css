@@ -15668,6 +15668,13 @@ input[type="checkbox"]:disabled {
     margin-top: 18px;
 }
 
+/* Under a hairline, the section before already keeps its padding: no
+   margin on top of it, so the line sits as far from what is above it as
+   from what is below (20px over it, 18px under it). */
+:is(#projectOverviewModal, #todoDetailModal, #overviewModal, #companyNotesModal, #userSheet) .overview-section ~ .ov-section {
+    margin-top: 0;
+}
+
 /* From Claude's page actions: toolbar controls like any other page's. */
 #reviewView .view-head .btn {
     height: var(--control-h);
