@@ -7724,6 +7724,11 @@ details.import-instructions p {
     color: var(--c-ink);
 }
 
+/* A flag always gets its own line under the month, however wide the row. */
+.ppay-item-flags {
+    flex-basis: 100%;
+}
+
 .ppay-item-amount {
     font-weight: 600;
     text-align: right;
@@ -11320,8 +11325,13 @@ details.import-instructions p {
     grid-template-areas: "month amount paid";
 }
 
+/* A payment in full has no number: its row starts at the edge. */
 .ppay-items.is-full .ppay-num {
-    visibility: hidden;
+    display: none;
+}
+
+.ppay-items.is-full .ppay-item {
+    grid-template-columns: minmax(0, 1fr) auto 92px;
 }
 
 .ppay-item-after {
@@ -11341,6 +11351,14 @@ details.import-instructions p {
         grid-template-areas:
             "month  month"
             "amount paid";
+    }
+
+    .ppay-items.is-full .ppay-item {
+        grid-template-columns: minmax(0, 1fr) auto;
+    }
+
+    .ppay-items.is-full .ppay-item-status {
+        grid-column: 1 / -1;
     }
 }
 

@@ -242,24 +242,25 @@
      * budget stands in its field above, each payment's state in the list,
      * each amount and what is not planned yet in the bar. What is still open
      * shows only where it adds up two or more open segments; with one, that
-     * segment already says it. With none, "Fully paid".
+     * segment already says it. With none, "Fully paid". A payment in full
+     * gets no bar.
      */
     function sumBlock(sum, ctx, parts) {
-        const b = sum.full ? null : sum.budget;
+        // A payment in full is one row, which says it all: a bar would only
+        // repeat it. Just the note when the budget says otherwise.
+        if (sum.full) {
+            const budget = budgetOf(ctx || {});
+            return budget && (sum.planned < budget.min - 0.005 || sum.planned > budget.max + 0.005)
+                ? '<p class="ppay-note">The budget says otherwise; the forecast counts the payment.</p>' : '';
+        }
+        const b = sum.budget;
         const open = openLabel(sum);
         const openParts = parts.filter(x => x.tone !== 'paid').length + (b && sum.unplanned.max > 0.005 ? 1 : 0);
         const head = open.done || openParts > 1
             ? `<div class="ppay-sum-head"><span class="ppay-sum-open${open.done ? ' is-done' : ''}">${open.html}</span></div>` : '';
 
-        let note = '';
-        if (b && sum.above > 0) {
-            note = `<p class="ppay-note is-warn">${ICON_WARN}<span><strong>${esc(euro(sum.above))}</strong> above the ${b.min !== b.max ? 'max ' : ''}budget</span></p>`;
-        } else if (sum.full) {
-            const budget = budgetOf(ctx || {});
-            if (budget && (sum.planned < budget.min - 0.005 || sum.planned > budget.max + 0.005)) {
-                note = '<p class="ppay-note">The budget says otherwise; the forecast counts the payment.</p>';
-            }
-        }
+        const note = b && sum.above > 0
+            ? `<p class="ppay-note is-warn">${ICON_WARN}<span><strong>${esc(euro(sum.above))}</strong> above the ${b.min !== b.max ? 'max ' : ''}budget</span></p>` : '';
 
         return `
             <div class="ppay-sum">
@@ -577,7 +578,7 @@
             return `
                 <li class="ppay-item${paid ? ' is-paid' : ''}${late ? ' is-late' : ''}${out ? ' is-invoiced' : ''}">
                     <span class="ppay-num" aria-hidden="true">${sum.full ? '' : i + 1}</span>
-                    <span class="ppay-item-month">${esc(monthName(p.month))}${inv ? `<span class="ppay-item-inv" title="${esc(hint)}">${esc(inv.number)}</span>` : ''}${after ? `<span class="ppay-item-after">${esc(after)}</span>` : ''}${outside ? '<span class="ppay-flag is-warn">outside project dates</span>' : ''}</span>
+                    <span class="ppay-item-month">${esc(monthName(p.month))}${inv ? `<span class="ppay-item-inv" title="${esc(hint)}">${esc(inv.number)}</span>` : ''}${after ? `<span class="ppay-item-after">${esc(after)}</span>` : ''}${outside ? '<span class="ppay-item-flags"><span class="ppay-flag is-warn">outside project dates</span></span>' : ''}</span>
                     <span class="ppay-item-amount">${esc(euro(p.amount))}</span>
                     <span class="ppay-item-status"${hint ? ` title="${esc(hint)}"` : ''}>${label}</span>
                 </li>`;

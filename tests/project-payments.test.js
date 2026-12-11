@@ -148,7 +148,7 @@
 
         const full = { budget_min: 7000, budget_max: 7000, payments: JSON.stringify([Object.assign(pay('2099-01', 7000), { full: true })]) };
         PP.renderView(full, summary, list, null);
-        eq(/ppay-sum-open/.test(list.innerHTML), false, 'a payment in full: its one segment says it, no line repeats it');
+        eq(/ppay-sum|ppay-bar/.test(list.innerHTML), false, 'a payment in full: its row says it all, no bar repeats it');
         const one = { budget_min: 30000, budget_max: 30000, payments: JSON.stringify([pay('2020-01', 500, true), pay('2099-01', 29500)]) };
         PP.renderView(one, summary, list, null);
         eq(/ppay-sum-open/.test(list.innerHTML), false, 'one open segment: no line repeats it');
