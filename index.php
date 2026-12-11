@@ -2088,7 +2088,6 @@ function assetUrl(string $path): string
                             </div>
                             <!-- Whose project, while editing: the company's or the association's (scope.js) -->
                             <div class="segmented entity-pick" id="projectEditEntity" data-ov="edit" role="radiogroup" aria-label="Whose project" hidden></div>
-                            <p class="overview-edited" id="projectOverviewEdited"></p>
                         </div>
                     </div>
                     <div class="ov-head-actions">
@@ -2302,6 +2301,8 @@ function assetUrl(string $path): string
                     <!-- The sections with nothing in them yet stay out of the way;
                          each is one click from here (app.js syncProjectSections). -->
                     <div class="ov-add-bar" id="projectAddBar" hidden></div>
+                    <!-- Who changed it last: at the end, asked only now and then -->
+                    <p class="overview-edited ov-edited-foot" id="projectOverviewEdited"></p>
                 </div>
                 <div class="modal-footer ov-footer">
                     <button type="button" class="btn btn-secondary" id="cancelProjectEditBtn" data-ov="edit">Cancel</button>

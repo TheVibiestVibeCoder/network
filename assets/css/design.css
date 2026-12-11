@@ -16336,6 +16336,12 @@ button.scope-rail:hover { background: var(--c-tint-3); }
     content: ",";
 }
 
+/* In the project's sheet the line ends the sheet, under everything else. */
+#projectOverviewModal .ov-edited-foot {
+    margin: 0;
+    padding-top: 20px;
+}
+
 /* ---- Whose project: in the project's sheet ---- */
 
 /* Under the name, one line: the organisation's chip, the companies, and
