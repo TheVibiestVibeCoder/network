@@ -217,27 +217,44 @@
     const plural = (n, word) => n + ' ' + word + (n === 1 ? '' : 's');
 
     /**
+     * How each payment stands, for the bar: [{ month, amount, tone }] in
+     * month order, tone paid, invoiced, late or due. `tones` (from the
+     * reading view, which knows the invoices) wins; without it, the stored
+     * tick and invoice number decide, and a month gone by is late.
+     */
+    function partsOf(list, tones) {
+        const now = monthIndex(new Date().toISOString());
+        return list.map((p, i) => ({
+            month: p.month,
+            amount: p.amount,
+            tone: (tones && tones[i]) || (p.paid ? 'paid' : monthIndex(p.month) !== null && monthIndex(p.month) < now ? 'late' : p.invoice ? 'invoiced' : 'due')
+        }))
+            .filter(x => x.amount > 0.005)
+            .sort((x, y) => (x.month < y.month ? -1 : x.month > y.month ? 1 : 0));
+    }
+
+    const TONE_WORD = { paid: 'received', invoiced: 'invoiced', late: 'overdue', due: 'expected' };
+
+    /**
      * The sums under a list of payments, the same while reading and editing.
      *
      * A head line - planned against the budget, and what is still open - over
-     * a bar of the budget: paid (green), expected (blue), the rest not planned
-     * yet. A budget range shows its uncertain part, min to max, hatched. The
-     * bar scales to the budget, or to the payments when they go past it, and
-     * then marks where the budget ends. A legend gives each part's amount.
+     * the bar of the budget (paymentBar), then a legend with each tone's sum.
      */
-    function sumBlock(sum, ctx, invoicedOpen) {
-        if (sum.full) return fullBlock(sum, ctx, invoicedOpen);
+    function sumBlock(sum, ctx, parts) {
+        if (sum.full) return fullBlock(sum, ctx, parts);
         const b = sum.budget;
-        const expected = sum.planned - sum.paid;
-        // Of what is expected, the part an invoice is out for.
-        const invoiced = Math.min(Math.max(0, invoicedOpen || 0), Math.max(0, expected));
         const open = openLabel(sum);
+        const total = tone => parts.filter(x => x.tone === tone).reduce((t, x) => t + x.amount, 0);
 
         const key = (tone, label, value) =>
             `<li><span class="ppay-key is-${tone}" aria-hidden="true"></span>${esc(label)} <strong>${esc(value)}</strong></li>`;
-        const unplanned = b && sum.unplanned.max > 0
-            ? key('rest', 'Not planned yet', sum.unplanned.min > 0 ? euroRange(sum.unplanned) : 'up to ' + euro(sum.unplanned.max))
-            : '';
+        const keys = ['paid', 'invoiced', 'late', 'due']
+            .map(t => (total(t) > 0.005 ? key(t, { paid: 'Paid', invoiced: 'Invoiced', late: 'Overdue', due: 'Expected' }[t], euro(total(t))) : ''))
+            .join('')
+            + (b && sum.unplanned.max > 0
+                ? key('rest', 'Not planned yet', sum.unplanned.min > 0 ? euroRange(sum.unplanned) : 'up to ' + euro(sum.unplanned.max))
+                : '');
 
         let note = '';
         if (!b) {
@@ -246,30 +263,24 @@
             note = `<p class="ppay-note is-warn">${ICON_WARN}<span><strong>${esc(euro(sum.above))}</strong> above the ${b.min !== b.max ? 'max ' : ''}budget of ${esc(euro(b.max))}</span></p>`;
         }
 
-        const keys = (sum.paid > 0 ? key('paid', 'Paid', euro(sum.paid)) : '')
-            + (invoiced > 0.005 ? key('invoiced', 'Invoiced', euro(invoiced)) : '')
-            + (expected - invoiced > 0.005 ? key('expected', invoiced > 0.005 ? 'Not invoiced yet' : 'Expected', euro(expected - invoiced)) : '')
-            + unplanned;
-
         return `
             <div class="ppay-sum">
                 <div class="ppay-sum-head">
                     <span class="ppay-sum-planned">Planned <strong>${esc(euro(sum.planned))}</strong>${b ? ` of ${esc(euroRange(b))}` : ''}</span>
                     <span class="ppay-sum-open${open.done ? ' is-done' : ''}">${open.html}</span>
                 </div>
-                ${budgetBar(sum, invoiced)}
+                ${paymentBar(sum, parts)}
                 ${keys ? `<ul class="ppay-legend">${keys}</ul>` : ''}
                 ${note}
             </div>`;
     }
 
     /**
-     * Under a payment in full: whether it has come in, and the budget for
-     * reference when it says something else.
+     * Under a payment in full: whether it has come in, its bar, and the
+     * budget for reference when it says something else.
      */
-    function fullBlock(sum, ctx, invoicedOpen) {
+    function fullBlock(sum, ctx, parts) {
         const open = openLabel(sum);
-        const invoiced = Math.min(Math.max(0, invoicedOpen || 0), Math.max(0, sum.planned - sum.paid));
         const b = budgetOf(ctx || {});
         const differs = b && (sum.planned < b.min - 0.005 || sum.planned > b.max + 0.005);
         return `
@@ -278,40 +289,44 @@
                     <span class="ppay-sum-planned">Payment in full <strong>${esc(euro(sum.planned))}</strong></span>
                     <span class="ppay-sum-open${open.done ? ' is-done' : ''}">${open.html}</span>
                 </div>
-                ${invoiced > 0.005 ? `<ul class="ppay-legend"><li><span class="ppay-key is-invoiced" aria-hidden="true"></span>Invoiced <strong>${esc(euro(invoiced))}</strong></li></ul>` : ''}
+                ${paymentBar(sum, parts)}
                 ${differs ? `<p class="ppay-note">The budget is ${esc(euroRange(b))}; the forecast counts the payment.</p>` : ''}
             </div>`;
     }
 
-    /** The budget bar on its own; also on a project card. Its label reads out every part. */
-    function budgetBar(sum, invoicedOpen) {
+    /**
+     * The bar of the budget in the project sheet: each payment in month
+     * order as wide as its amount, with its amount inside where it fits -
+     * received green, invoiced blue, overdue red, expected grey. Budget no
+     * payment covers yet follows in grey, the uncertain part of a range
+     * (min to max) hatched. The bar scales to the budget, or to the payments
+     * when they go past it, and then marks where the budget ends.
+     */
+    function paymentBar(sum, parts) {
         const b = sum.budget;
-        const expected = sum.planned - sum.paid;
-        const invoiced = Math.min(Math.max(0, invoicedOpen || 0), Math.max(0, expected));
         const scale = Math.max(b ? b.max : 0, sum.planned) || 1;
         const pct = v => (Math.min(1, Math.max(0, v / scale)) * 100).toFixed(2) + '%';
+        const line = x => `${monthName(x.month)}: ${euro(x.amount)}, ${TONE_WORD[x.tone]}`;
 
-        const range = b && b.min !== b.max && sum.above <= 0
-            ? `<span class="ppay-bar-range" style="left:${pct(b.min)};width:${pct(b.max - b.min)}"></span>` : '';
-        // Past the budget: hatched in amber, from where the budget ends.
-        const mark = b && sum.above > 0
-            ? `<span class="ppay-bar-over" style="left:${pct(b.max)}"></span><span class="ppay-bar-mark" style="left:${pct(b.max)}"></span>` : '';
+        const segs = parts.map(x =>
+            `<span class="ppay-bar-seg is-${x.tone}" style="flex-basis:${pct(x.amount)}" title="${esc(line(x))}"><span class="ppay-bar-label">${esc(euro(x.amount))}</span></span>`).join('');
+        let rest = '';
+        if (b && sum.unplanned.max > 0.005) {
+            const sure = sum.unplanned.min;
+            const maybe = sum.unplanned.max - sum.unplanned.min;
+            if (sure > 0.005) rest += `<span class="ppay-bar-seg is-rest" style="flex-basis:${pct(sure)}" title="${esc('Not planned yet: ' + euro(sure))}"></span>`;
+            if (maybe > 0.005) rest += `<span class="ppay-bar-seg is-rest is-range" style="flex-basis:${pct(maybe)}" title="${esc('Up to the max budget: ' + euro(maybe))}"></span>`;
+        }
+        const mark = b && sum.above > 0 ? `<span class="ppay-bar-mark" style="left:${pct(b.max)}"></span>` : '';
 
-        const parts = [`Paid ${euro(sum.paid)}`];
-        if (invoiced > 0.005) parts.push(`invoiced ${euro(invoiced)}`);
-        parts.push(`${invoiced > 0.005 ? 'not invoiced yet' : 'expected'} ${euro(expected - invoiced)}`);
-        if (b && sum.unplanned.max > 0) parts.push(`not planned yet ${euroRange(sum.unplanned)}`);
-        if (b && sum.above > 0) parts.push(`${euro(sum.above)} above the budget of ${euro(b.max)}`);
-        if (b) parts.push(`budget ${euroRange(b)}`);
-        const label = parts.join(' · ');
+        const label = parts.map(line);
+        if (b && sum.unplanned.max > 0.005) label.push(`not planned yet ${euroRange(sum.unplanned)}`);
+        if (b && sum.above > 0) label.push(`${euro(sum.above)} above the budget of ${euro(b.max)}`);
+        if (b) label.push(`budget ${euroRange(b)}`);
 
         return `
-            <div class="ppay-bar" role="img" aria-label="${esc(label)}" title="${esc(label)}">
-                ${range}
-                <span class="ppay-bar-seg is-paid" style="width:${pct(sum.paid)}"></span>
-                ${invoiced > 0.005 ? `<span class="ppay-bar-seg is-invoiced" style="left:${pct(sum.paid)};width:${pct(invoiced)}"></span>` : ''}
-                <span class="ppay-bar-seg is-expected" style="left:${pct(sum.paid + invoiced)};width:${pct(expected - invoiced)}"></span>
-                ${mark}
+            <div class="ppay-bar" role="img" aria-label="${esc(label.join('; '))}">
+                ${segs}${rest}${mark}
             </div>`;
     }
 
@@ -565,6 +580,7 @@
         }
 
         const matched = linkInvoices(list, invoices);
+        const tones = [];
         const startDate = project.start_date;
         const endDate = project.estimated_completion;
         const now = monthIndex(new Date().toISOString());
@@ -576,10 +592,13 @@
             const st = inv ? invoiceState(inv) : null;
             const paid = isPaid(p, inv);
             const late = !paid && (st ? st.tone === 'overdue' : monthIndex(p.month) < now);
-            const label = paid ? `${ICON_CHECK}Paid` : st ? esc(st.label) : late ? 'Not invoiced' : 'Expected';
+            // Without the invoices (not an admin), the stored invoice number says it is out.
+            const out = !paid && !late && (st ? st.tone === 'invoiced' : !invoices && !!p.invoice);
+            const label = paid ? `${ICON_CHECK}Paid` : st ? esc(st.label) : late ? (p.invoice && !invoices ? 'Overdue' : 'Not invoiced') : out ? 'Invoiced' : 'Expected';
+            tones[i] = paid ? 'paid' : late ? 'late' : out ? 'invoiced' : 'due';
             const hint = inv ? `Invoice ${inv.number}${inv.due && !paid ? `, due ${window.CRMFormat ? window.CRMFormat.date(inv.due) : inv.due}` : ''}` : '';
             return `
-                <li class="ppay-item${paid ? ' is-paid' : ''}${late ? ' is-late' : ''}${st && st.tone === 'invoiced' ? ' is-invoiced' : ''}">
+                <li class="ppay-item${paid ? ' is-paid' : ''}${late ? ' is-late' : ''}${out ? ' is-invoiced' : ''}">
                     <span class="ppay-num" aria-hidden="true">${sum.full ? '' : i + 1}</span>
                     <span class="ppay-item-month">${esc(monthName(p.month))}${inv ? `<span class="ppay-item-inv" title="${esc(hint)}">${esc(inv.number)}</span>` : ''}${after ? `<span class="ppay-item-after">${esc(after)}</span>` : ''}${outside ? '<span class="ppay-flag is-warn">outside project dates</span>' : ''}</span>
                     <span class="ppay-item-amount">${esc(euro(p.amount))}</span>
@@ -591,7 +610,7 @@
         listEl.innerHTML = `
             <span class="detail-label">${sum.full ? 'Payment in full' : 'Expected payments'}</span>
             <ol class="ppay-items${sum.full ? ' is-full' : ''}">${rows}</ol>
-            ${sumBlock(sum, project, invoicedOpen(invoices))}`;
+            ${sumBlock(sum, project, partsOf(list, tones))}`;
     }
 
     /**
@@ -856,7 +875,7 @@
         if (editor.mode === 'full') {
             const r = editor.rows[0];
             const after = r ? afterEndLabel(r.month, ctx.end) : '';
-            box.innerHTML = (payments.length ? sumBlock(summarize(ctx, payments), ctx) : '')
+            box.innerHTML = (payments.length ? sumBlock(summarize(ctx, payments), ctx, partsOf(payments)) : '')
                 + `<p class="ppay-note">The whole project in one payment${after ? ', expected ' + esc(after) : ''}. Pick a month after the end when the invoice is paid later.</p>`;
             return;
         }
@@ -866,7 +885,7 @@
             return;
         }
 
-        box.innerHTML = sumBlock(summarize(ctx, payments), ctx);
+        box.innerHTML = sumBlock(summarize(ctx, payments), ctx, partsOf(payments));
     }
 
     /** The first month of the range no payment uses yet, else the last one used. */

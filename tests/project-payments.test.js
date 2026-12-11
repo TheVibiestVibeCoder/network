@@ -129,6 +129,24 @@
         eq(/is-rest/.test(PP.cardSummary(over, '2026-12-11')), false, 'nothing left unplanned past the budget');
     });
 
+    test('the sheet draws one segment per payment with its amount, invoiced blue, and the range hatched', () => {
+        const el = () => ({ innerHTML: '', hidden: false });
+        const summary = el(), list = el();
+        const project = {
+            budget_min: 15000, budget_max: 20000,
+            payments: JSON.stringify([pay('2020-01', 5000, true), Object.assign(pay('2099-01', 4000), { invoice: '30/2026' }), pay('2099-06', 3000), pay('2020-02', 2000)])
+        };
+        PP.renderView(project, summary, list, null);
+        const tones = (list.innerHTML.match(/ppay-bar-seg is-[a-z-]+( is-range)?/g) || []).map(x => x.slice(16));
+        eq(tones, ['paid', 'late', 'invoiced', 'due', 'rest', 'rest is-range'], 'month order; a month gone by is overdue; the rest up to min, then to max hatched');
+        eq((list.innerHTML.match(/ppay-bar-label">([^<]*)</g) || []).length, 4, 'every payment carries its amount');
+        eq(/ppay-key is-invoiced[^]*Invoiced <strong>4\.000/.test(list.innerHTML), true, 'the legend sums the invoiced part');
+
+        const over = { budget_min: 5000, budget_max: 5000, payments: JSON.stringify([pay('2099-01', 4000), pay('2099-03', 3000)]) };
+        PP.renderView(over, summary, list, null);
+        eq(/ppay-bar-mark" style="left:71\.43%/.test(list.innerHTML), true, 'past the budget, a mark where it ends');
+    });
+
     const failed = results.filter(r => !r.ok);
     results.forEach(r => print((r.ok ? '  ok   ' : '  FAIL ') + r.name + (r.ok ? '' : '\n         ' + r.message)));
     print('\n' + (results.length - failed.length) + '/' + results.length + ' passed');

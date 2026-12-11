@@ -7947,53 +7947,65 @@ details.import-instructions p {
     vertical-align: -2px;
 }
 
+/* The bar of the budget in the project sheet: each payment as wide as its
+   amount, its amount inside where it fits (project-payments.js, paymentBar). */
 .ppay-bar {
     position: relative;
-    height: 8px;
-    border-radius: var(--r-full); corner-shape: round;
-    background: var(--c-tint);
+    display: flex;
+    gap: 2px;
+    height: 22px;
+    min-width: 0;
+}
+
+.ppay-bar-seg {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex: 0 1 auto;
+    min-width: 4px;
     overflow: hidden;
+    border-radius: 6px;
+    container-type: inline-size;
+    color: #fff;
 }
 
-.ppay-bar-seg,
-.ppay-bar-range {
-    position: absolute;
-    top: 0;
-    bottom: 0;
-    left: 0;
-}
-
-.ppay-bar-seg.is-paid {
-    background: var(--c-success);
-}
-
-.ppay-bar-seg.is-expected {
-    background: var(--c-accent);
+.ppay-bar-seg.is-paid { background: var(--c-success); }
+.ppay-bar-seg.is-invoiced { background: var(--c-accent); }
+.ppay-bar-seg.is-late { background: var(--c-danger); }
+.ppay-bar-seg.is-due,
+.ppay-bar-seg.is-rest {
+    background: color-mix(in srgb, var(--c-ink) 12%, transparent);
+    color: var(--c-ink-2);
 }
 
 /* min to max of a budget range: the part that may or may not come */
-.ppay-bar-range {
-    background: repeating-linear-gradient(-45deg, transparent 0 3px, color-mix(in srgb, var(--c-surface) 70%, transparent) 3px 6px);
+.ppay-bar-seg.is-range {
+    background: repeating-linear-gradient(-45deg, color-mix(in srgb, var(--c-ink) 12%, transparent) 0 3px, transparent 3px 6px);
 }
 
-/* the payments past the budget, and where the budget ends */
-.ppay-bar-over {
-    position: absolute;
-    top: 0;
-    bottom: 0;
-    right: 0;
-    background: repeating-linear-gradient(-45deg, var(--c-warning) 0 3px, transparent 3px 6px);
-    opacity: 0.75;
+.ppay-bar-label {
+    font-size: var(--t-xs);
+    font-weight: 600;
+    line-height: 1;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
 }
 
+/* No room for the amount: the colour alone, the legend and tooltip have it. */
+@container (max-width: 60px) {
+    .ppay-bar-label { display: none; }
+}
+
+/* where the budget ends, when the payments go past it: a tick above and
+   below the bar, so it never runs through an amount */
 .ppay-bar-mark {
     position: absolute;
-    top: 0;
-    bottom: 0;
+    top: -5px;
+    bottom: -5px;
     width: 2px;
     margin-left: -1px;
-    background: var(--c-warning);
-    box-shadow: 0 0 0 1px var(--c-surface);
+    border-radius: 1px;
+    background: linear-gradient(var(--c-warning) 0 4px, transparent 4px calc(100% - 4px), var(--c-warning) calc(100% - 4px));
 }
 
 .ppay-legend {
@@ -8028,7 +8040,9 @@ details.import-instructions p {
 }
 
 .ppay-key.is-paid { background: var(--c-success); }
-.ppay-key.is-expected { background: var(--c-accent); }
+.ppay-key.is-invoiced { background: var(--c-accent); }
+.ppay-key.is-late { background: var(--c-danger); }
+.ppay-key.is-due { background: color-mix(in srgb, var(--c-ink) 12%, transparent); }
 .ppay-key.is-rest { background: var(--c-tint); box-shadow: inset 0 0 0 1px var(--c-line-strong); }
 
 .ppay-note {
@@ -14958,11 +14972,6 @@ textarea.form-input:focus,
 .ppay-item.is-invoiced .ppay-num {
     background: var(--c-accent-soft);
     color: var(--c-accent-2);
-}
-
-.ppay-bar-seg.is-invoiced,
-.ppay-key.is-invoiced {
-    background: var(--c-ink);
 }
 
 .pinv-open-sum {
