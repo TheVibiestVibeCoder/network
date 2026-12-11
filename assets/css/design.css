@@ -7678,6 +7678,16 @@ details.import-instructions p {
     gap: 10px;
 }
 
+/* When the list ends the panel (a payment in full: no sums under it), the
+   room kept for the sums goes, and the section's own spacing follows. */
+.overview-detail-item.ppay-panel:has(> .ppay-items:last-child) {
+    padding-bottom: 0;
+}
+
+.ppay-panel > .ppay-items:last-child > .ppay-item:last-child {
+    padding-bottom: 0;
+}
+
 .ppay-items,
 .ppay-rows {
     display: flex;
