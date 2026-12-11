@@ -8055,71 +8055,55 @@ details.import-instructions p {
     font-variant-numeric: tabular-nums;
 }
 
-/* On a project card, under the budget: one dash per payment, then a line
-   saying where they stand (project-payments.js, cardSummary). */
+/* On a project card, under the budget: one thin bar, each payment as
+   wide as its amount, and a red line only when something is overdue
+   (project-payments.js, cardSummary). */
 .ppay-card {
     display: flex;
-    align-items: center;
-    gap: 10px;
+    flex-direction: column;
+    gap: 6px;
     margin-top: 10px;
     min-width: 0;
 }
 
-/* Up to 120px wide: a dash is 18px, and shares the room once there are
-   more payments than fit. */
-.ppay-dashes {
+.ppay-track {
     display: flex;
-    gap: 3px;
-    flex: 0 1 auto;
-    max-width: 120px;
-}
-
-.ppay-dash {
-    width: 18px;
-    flex: 0 1 auto;
-    min-width: 4px;
+    gap: 2px;
     height: 5px;
-    border-radius: var(--r-full); corner-shape: round;
-    background: var(--c-tint);
-}
-
-.ppay-dash.is-paid { background: var(--c-success); }
-.ppay-dash.is-late { background: var(--c-danger); }
-.ppay-dash.is-due { background: color-mix(in srgb, var(--c-ink) 20%, transparent); }
-
-/* Budget no payment covers yet: hatched, so it reads as "not decided". */
-.ppay-dash.is-unplanned {
-    background: repeating-linear-gradient(-45deg, var(--c-line-strong) 0 2px, transparent 2px 4px);
-    opacity: 0.5;
-}
-
-.ppay-card-text {
-    display: flex;
-    align-items: center;
-    flex-wrap: wrap;
-    gap: 0 5px;
     min-width: 0;
-    font-size: var(--t-xs);
-    font-weight: 500;
-    font-variant-numeric: tabular-nums;
 }
 
-.ppay-card-text > span {
-    display: inline-flex;
-    align-items: center;
-    gap: 4px;
+.ppay-seg {
+    flex: 0 1 auto;
+    min-width: 3px;
+    border-radius: var(--r-full); corner-shape: round;
+}
+
+.ppay-seg.is-paid { background: var(--c-success); }
+.ppay-seg.is-late { background: var(--c-danger); }
+.ppay-seg.is-due,
+.ppay-seg.is-rest { background: color-mix(in srgb, var(--c-ink) 14%, transparent); }
+.ppay-seg.is-rest { flex: 1 1 0; }
+
+.ppay-card-late {
+    color: var(--c-danger-ink);
+    font-size: var(--t-xs);
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
     white-space: nowrap;
 }
 
-.ppay-card-text .is-paid { color: var(--c-success-ink); }
-.ppay-card-text .is-late { color: var(--c-danger-ink); font-weight: 600; }
-.ppay-card-text .is-due { color: var(--c-ink-3); }
-.ppay-card-text .is-warn { color: var(--c-warning-ink); }
-.ppay-card-text .ppay-sep { color: var(--c-ink-4); }
+/* Beside the budget when the payments go past it. */
+.ppay-over-mark {
+    display: inline-flex;
+    vertical-align: -2px;
+    margin-left: 6px;
+    color: var(--c-warning-ink);
+}
 
-.ppay-card-text svg {
-    width: 12px;
-    height: 12px;
+.ppay-over-mark svg {
+    width: 14px;
+    height: 14px;
 }
 
 @media (max-width: 560px) {

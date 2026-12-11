@@ -4950,7 +4950,7 @@
 
         const budgetStat = `
             <div class="project-stat project-stat--budget">
-                <span class="project-stat-value${value ? '' : ' is-empty'}" title="${escapeHtml(value ? 'Budget ' + value : 'No budget set')}">${escapeHtml(value || 'No budget')}</span>
+                <span class="project-stat-value${value ? '' : ' is-empty'}" title="${escapeHtml(value ? 'Budget ' + value : 'No budget set')}">${escapeHtml(value || 'No budget')}${window.ProjectPayments ? window.ProjectPayments.overBudgetMark(project) : ''}</span>
             </div>`;
         // A finished project has no chance left to estimate.
         const chanceStat = chance !== null && !isComplete ? `
@@ -5002,7 +5002,7 @@
                     <span class="project-row-title">${escapeHtml(project.name)}</span>${titleTag(project)}${entityMark(project)}${claudeChip(project)}
                 </div>
                 <div class="project-row-when">${projectTimelineMarkup(project, isComplete)}</div>
-                <span class="project-row-budget${value ? '' : ' is-empty'}">${escapeHtml(value || 'No budget')}</span>
+                <span class="project-row-budget${value ? '' : ' is-empty'}">${escapeHtml(value || 'No budget')}${window.ProjectPayments ? window.ProjectPayments.overBudgetMark(project) : ''}</span>
                 <div class="project-row-pay">${window.ProjectPayments ? window.ProjectPayments.cardSummary(project) : ''}</div>
                 <span class="project-row-chance">${chance !== null && !isComplete
                     ? `<span class="project-chance-ring" style="--chance:${chance}" aria-hidden="true"></span>${chance}%`

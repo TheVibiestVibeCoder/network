@@ -5,7 +5,7 @@
  * Two halves. The numbers (parse, summarize, the month list) have no DOM and
  * are shared with the revenue forecast (revenue-forecast.js), so the sheet
  * and the forecast always agree. The rest draws the payments: on a project
- * card (cardSummary), and in the project sheet a short summary under the
+ * card (cardSummary, overBudgetMark), and in the project sheet a short summary under the
  * budget and the list while reading, an editor while editing. app.js calls
  * init() once, edit() when the sheet enters edit mode, read() when it saves
  * and renderView() when it draws.
@@ -322,18 +322,17 @@
             : { done: false, html: `<strong>${esc(euroRange(sum.open))}</strong> <span class="ppay-nowrap">still open</span>` };
     }
 
-    // ---- A project card or list row: one dash per payment, and a line ----
+    // ---- A project card or list row: one bar, and a line only when late ----
 
     /**
-     * Under the card's figures (and in the list view's row): one dash per
-     * payment in month order - received green, overdue red, still expected
-     * grey - with a hatched dash for budget no payment covers yet, then one
-     * line for what matters most:
-     *   everything paid       "Fully paid"
-     *   a payment overdue     "6.400 € received · 4.000 € overdue"
-     *   some received         "6.400 € received"
-     *   nothing received yet  "First 4.000 € in Nov 2026"
-     * and "over budget" when the payments add up to more than the budget.
+     * Under the card's figures (and in the list view's row): one thin bar of
+     * the budget, each payment in month order as wide as its amount -
+     * received green, overdue red, still expected grey - with a fine gap
+     * between payments. Budget no payment covers yet is grey too, so the
+     * bar reads as paid against the rest. The bar scales to the budget, or
+     * to the payments when they go past it (overBudgetMark flags that by
+     * the budget). A line follows only when something is overdue:
+     *   "3.000 € overdue"
      * The tooltip lists every payment. '' for a project without payments.
      */
     function cardSummary(project, today) {
@@ -344,42 +343,39 @@
         const sum = summarize(project, list);
         const now = monthIndex(today || new Date().toISOString());
         const isLate = x => !x.paid && monthIndex(x.month) !== null && monthIndex(x.month) < now;
-        const late = list.filter(isLate);
-        const lateSum = late.reduce((t, x) => t + x.amount, 0);
+        const lateSum = list.filter(isLate).reduce((t, x) => t + x.amount, 0);
         const unplanned = sum.budget && sum.unplanned.max > 0.005;
-        const done = sum.open.max <= 0.005;
+        const scale = Math.max(sum.budget ? sum.budget.max : 0, sum.planned) || 1;
+        const pct = v => (Math.min(1, Math.max(0, v / scale)) * 100).toFixed(2) + '%';
 
-        const dashes = list.map(x => `<span class="ppay-dash ${x.paid ? 'is-paid' : isLate(x) ? 'is-late' : 'is-due'}"></span>`).join('')
-            + (unplanned ? '<span class="ppay-dash is-unplanned"></span>' : '');
+        const segs = list.filter(x => x.amount > 0.005)
+            .map(x => `<span class="ppay-seg ${x.paid ? 'is-paid' : isLate(x) ? 'is-late' : 'is-due'}" style="flex-basis:${pct(x.amount)}"></span>`)
+            .join('')
+            + (unplanned ? '<span class="ppay-seg is-rest"></span>' : '');
 
-        let text;
-        if (done) {
-            text = `<span class="is-paid">${ICON_CHECK}Fully paid</span>`;
-        } else if (late.length) {
-            text = (sum.paid > 0 ? `<span class="is-paid">${esc(euro(sum.paid))} received</span><span class="ppay-sep">·</span>` : '')
-                + `<span class="is-late">${esc(euro(lateSum))} overdue</span>`;
-        } else if (sum.paid > 0) {
-            text = `<span class="is-paid">${esc(euro(sum.paid))} received</span>`;
-        } else {
-            const next = list.find(x => !x.paid);
-            text = sum.full
-                ? `<span class="is-due">${esc(euro(next.amount))} due in ${esc(monthName(next.month))}</span>`
-                : `<span class="is-due">First ${esc(euro(next.amount))} in ${esc(monthName(next.month))}</span>`;
-        }
-        if (sum.above > 0) {
-            text += `<span class="ppay-sep">·</span><span class="is-warn">over budget</span>`;
-        }
-
-        const tip = list.map(x => `${sum.full ? 'Payment in full, ' : ''}${monthName(x.month)}: ${euro(x.amount)} · ${x.paid ? 'received' : isLate(x) ? 'overdue' : 'expected'}`);
+        const tip = list.map(x => `${sum.full ? 'Payment in full, ' : ''}${monthName(x.month)}: ${euro(x.amount)}, ${x.paid ? 'received' : isLate(x) ? 'overdue' : 'expected'}`);
         if (unplanned) tip.push(`Not planned yet: ${sum.unplanned.min > 0 ? euroRange(sum.unplanned) : 'up to ' + euro(sum.unplanned.max)}`);
         if (sum.above > 0) tip.push(`${euro(sum.above)} above the budget of ${euro(sum.budget.max)}`);
-        if (!done) tip.push(`Still open: ${euroRange(sum.open)}`);
+        tip.push(sum.open.max <= 0.005 ? 'Fully paid' : `Still open: ${euroRange(sum.open)}`);
 
         return `
             <div class="ppay-card" title="${esc(tip.join('\n'))}">
-                <span class="ppay-dashes" aria-hidden="true">${dashes}</span>
-                <span class="ppay-card-text">${text}</span>
+                <span class="ppay-track" aria-hidden="true">${segs}</span>
+                ${lateSum > 0.005 ? `<span class="ppay-card-late">${esc(euro(lateSum))} overdue</span>` : ''}
             </div>`;
+    }
+
+    /**
+     * A small warning sign for beside a project's budget when its payments
+     * add up to more than the budget; '' otherwise.
+     */
+    function overBudgetMark(project) {
+        const list = parse(project && project.payments);
+        if (!list.length) return '';
+        const sum = summarize(project, list);
+        if (!(sum.above > 0.005)) return '';
+        const text = `Payments ${euro(sum.above)} above the budget of ${euro(sum.budget.max)}`;
+        return `<span class="ppay-over-mark" title="${esc(text)}" aria-label="${esc(text)}">${ICON_WARN}</span>`;
     }
 
     // ---- Reading: the list, and the project's invoices ----
@@ -1429,7 +1425,7 @@
         // numbers
         parse, isFull, modeOf, budgetOf, summarize, monthRange, monthOptions, isOutside, afterEndLabel, monthName, euro, euroRange,
         // sheet
-        init, edit, read, renderView, renderInvoices, matchInvoices, invoicedOpen, cardSummary,
+        init, edit, read, renderView, renderInvoices, matchInvoices, invoicedOpen, cardSummary, overBudgetMark,
         // set to Complete
         needsCompleteCheck, askOnComplete,
         // bookkeeping
