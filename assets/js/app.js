@@ -5099,23 +5099,23 @@
     }
 
     /**
-     * Whose project it is, under its name - and whether this person may only
-     * read it: then the sheet shows everything and offers no way to change it
-     * (the server refuses the changes either way, see includes/Rights.php).
+     * Whose project it is, as its chip in front of the company (the name in
+     * the chip's tooltip) - and whether this person may only read it: then
+     * the sheet shows everything and offers no way to change it (the server
+     * refuses the changes either way, see includes/Rights.php).
      */
     function renderProjectEntity(project) {
         const Scope = window.CRMScope;
-        const line = document.getElementById('projectOverviewEntity');
+        const chip = document.getElementById('projectOverviewEntity');
+        const note = document.getElementById('projectOverviewReadOnly');
         const readOnly = !!(Scope && project && !Scope.canWriteProject(project));
         elements.projectOverviewModal.classList.toggle('is-readonly', readOnly);
-        if (!line) return;
+        if (note) note.hidden = !readOnly;
+        if (!chip) return;
         const known = Scope && project && Scope.name(project.entity);
-        // Worth a line while there is more than one organisation to tell apart.
-        line.hidden = !known || Scope.entities.length < 2;
-        line.innerHTML = known
-            ? Scope.chip(project.entity, true) + escapeHtml(Scope.name(project.entity))
-                + (readOnly ? '<span class="readonly-note">Read only</span>' : '')
-            : '';
+        // Worth showing while there is more than one organisation to tell apart.
+        chip.hidden = !known || Scope.entities.length < 2;
+        chip.innerHTML = known ? Scope.chip(project.entity, true) : '';
     }
 
     /**

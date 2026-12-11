@@ -13020,7 +13020,7 @@ textarea.form-input:focus,
     background: var(--product-tone);
 }
 
-/* A company name that opens its sheet. */
+/* A company name that opens its sheet: underlined only on hover. */
 .ov-company-link {
     padding: 0;
     border: 0;
@@ -13028,14 +13028,13 @@ textarea.form-input:focus,
     font: inherit;
     color: inherit;
     cursor: pointer;
-    text-decoration: underline;
-    text-decoration-color: color-mix(in srgb, currentColor 30%, transparent);
+    text-decoration: none;
     text-underline-offset: 3px;
 }
 
 .ov-company-link:hover {
     color: var(--c-accent);
-    text-decoration-color: currentColor;
+    text-decoration: underline;
 }
 
 .ov-company-link:focus-visible {
@@ -16322,18 +16321,45 @@ button.scope-rail:hover { background: var(--c-tint-3); }
     }
 }
 
+/* ---- "Last edited by" in a sheet: words only ----
+   No face (the person in charge has one at the top right already) and a
+   comma before the time instead of a dot. */
+:is(#projectOverviewEdited, #overviewEdited, #todoDetailEdited) .by-line-avatar {
+    display: none;
+}
+
+:is(#projectOverviewEdited, #overviewEdited, #todoDetailEdited) .edited-by-when::before {
+    content: none;
+}
+
+:is(#projectOverviewEdited, #overviewEdited, #todoDetailEdited) .edited-by:has(.edited-by-when) .by-line-name::after {
+    content: ",";
+}
+
 /* ---- Whose project: in the project's sheet ---- */
 
-.overview-entity {
+/* Under the name, one line: the organisation's chip, the companies, and
+   "Read only" where this person may not change the project. */
+.overview-sub {
     display: flex;
     align-items: center;
-    gap: 7px;
-    margin: 6px 0 0;
-    font-size: var(--t-sm);
-    color: var(--c-ink-3);
+    gap: 10px;
+    min-width: 0;
+    margin-top: 6px;
+}
+
+#projectOverviewModal .overview-sub > .overview-company {
+    min-width: 0;
+    margin-top: 0;
+}
+
+.overview-entity {
+    display: inline-flex;
+    flex: none;
 }
 
 .overview-entity[hidden],
+.readonly-note[hidden],
 .entity-pick[hidden],
 .money-pick[hidden] { display: none; }
 

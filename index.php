@@ -2074,15 +2074,19 @@ function assetUrl(string $path): string
                         <div class="overview-title-info">
                             <h2 id="projectOverviewName" data-ov="view">Project Name</h2>
                             <input type="text" id="projectEditName" class="form-input ov-edit-title" data-ov="edit" aria-label="Project name" placeholder="Project name" required>
-                            <p class="overview-company" id="projectOverviewCompany" data-ov="view"></p>
+                            <!-- Whose project (scope.js) and its companies, on one line -->
+                            <div class="overview-sub" data-ov="view">
+                                <span class="overview-entity" id="projectOverviewEntity" hidden></span>
+                                <p class="overview-company" id="projectOverviewCompany" data-ov="view"></p>
+                                <span class="readonly-note" id="projectOverviewReadOnly" hidden>Read only</span>
+                            </div>
                             <!-- One or more companies: chips, and a field to find or add one -->
                             <div class="autocomplete-wrapper ov-edit-company ov-company-picker" data-ov="edit">
                                 <div class="ov-company-chips" id="projectEditCompanyChips"></div>
                                 <input type="text" id="projectEditCompany" class="form-input" autocomplete="off" placeholder="Company" aria-label="Add a company">
                                 <div class="autocomplete-suggestions" id="projectEditCompanySuggestions"></div>
                             </div>
-                            <!-- Whose project: the company's or the association's (scope.js) -->
-                            <p class="overview-entity" id="projectOverviewEntity" data-ov="view" hidden></p>
+                            <!-- Whose project, while editing: the company's or the association's (scope.js) -->
                             <div class="segmented entity-pick" id="projectEditEntity" data-ov="edit" role="radiogroup" aria-label="Whose project" hidden></div>
                             <p class="overview-edited" id="projectOverviewEdited"></p>
                         </div>
