@@ -111,7 +111,7 @@
         eq(PP.syncMessage(changes), 'Expected payment paid: Website, Jun 2026 (invoice 15/2026)');
     });
 
-    test('a card shows one bar by amount, and a line only when something is overdue', () => {
+    test('a card shows one bar by amount, and no text', () => {
         const project = {
             budget_min: 18000, budget_max: 18000,
             payments: JSON.stringify([pay('2026-09', 4000, true), pay('2026-10', 3000), pay('2027-02', 6000)])
@@ -120,12 +120,9 @@
         const segs = (html.match(/ppay-seg is-[a-z]+/g) || []).map(x => x.slice(12));
         eq(segs, ['paid', 'late', 'due', 'rest'], 'received, overdue, expected, then the budget not planned yet');
         eq(/flex-basis:22\.22%/.test(html), true, 'a payment is as wide as its share of the budget');
-        eq((html.match(/ppay-card-late">([^<]*)</) || [])[1], PP.euro(3000) + ' overdue', 'the overdue line');
+        eq(/<span class="ppay-track"[^>]*>(<span[^>]*><\/span>)*<\/span>\s*<\/div>/.test(html), true, 'nothing but the bar, overdue or not');
         eq(/·/.test(html), false, 'no middle points');
         eq(PP.overBudgetMark(project), '', 'no mark within the budget');
-
-        const paid = { budget_min: 8000, budget_max: 8000, payments: JSON.stringify([pay('2026-09', 8000, true)]) };
-        eq(/ppay-card-late/.test(PP.cardSummary(paid, '2026-12-11')), false, 'no line when nothing is overdue');
 
         const over = { budget_min: 8000, budget_max: 8000, payments: JSON.stringify([pay('2027-03', 6000), pay('2027-06', 4000)]) };
         eq(/ppay-over-mark/.test(PP.overBudgetMark(over)), true, 'a mark beside the budget when the payments go past it');

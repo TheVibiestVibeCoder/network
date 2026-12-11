@@ -322,7 +322,7 @@
             : { done: false, html: `<strong>${esc(euroRange(sum.open))}</strong> <span class="ppay-nowrap">still open</span>` };
     }
 
-    // ---- A project card or list row: one bar, and a line only when late ----
+    // ---- A project card or list row: one bar ----
 
     /**
      * Under the card's figures (and in the list view's row): one thin bar of
@@ -331,9 +331,8 @@
      * between payments. Budget no payment covers yet is grey too, so the
      * bar reads as paid against the rest. The bar scales to the budget, or
      * to the payments when they go past it (overBudgetMark flags that by
-     * the budget). A line follows only when something is overdue:
-     *   "3.000 € overdue"
-     * The tooltip lists every payment. '' for a project without payments.
+     * the budget). No text: the tooltip lists every payment, the sheet
+     * the rest. '' for a project without payments.
      */
     function cardSummary(project, today) {
         const list = parse(project && project.payments)
@@ -343,7 +342,6 @@
         const sum = summarize(project, list);
         const now = monthIndex(today || new Date().toISOString());
         const isLate = x => !x.paid && monthIndex(x.month) !== null && monthIndex(x.month) < now;
-        const lateSum = list.filter(isLate).reduce((t, x) => t + x.amount, 0);
         const unplanned = sum.budget && sum.unplanned.max > 0.005;
         const scale = Math.max(sum.budget ? sum.budget.max : 0, sum.planned) || 1;
         const pct = v => (Math.min(1, Math.max(0, v / scale)) * 100).toFixed(2) + '%';
@@ -361,7 +359,6 @@
         return `
             <div class="ppay-card" title="${esc(tip.join('\n'))}">
                 <span class="ppay-track" aria-hidden="true">${segs}</span>
-                ${lateSum > 0.005 ? `<span class="ppay-card-late">${esc(euro(lateSum))} overdue</span>` : ''}
             </div>`;
     }
 
