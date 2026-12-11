@@ -1753,7 +1753,6 @@ function assetUrl(string $path): string
                                 <input type="text" id="contactEditCompany" class="form-input ov-edit-sub" autocomplete="off" aria-label="Company" placeholder="Company" maxlength="255">
                                 <div class="autocomplete-suggestions" id="contactEditCompanySuggestions"></div>
                             </div>
-                            <p class="overview-edited" id="overviewEdited"></p>
                         </div>
                     </div>
                     <!-- Who is responsible, then the actions, as icons -->
@@ -1895,6 +1894,8 @@ function assetUrl(string $path): string
                             <!-- Notes will be populated by JS -->
                         </div>
                     </div>
+                    <!-- Who changed it last: at the end, asked only now and then -->
+                    <p class="overview-edited ov-edited-foot" id="overviewEdited"></p>
                 </div>
                 <div class="modal-footer ov-footer">
                     <button type="button" class="btn btn-secondary" id="cancelContactEditBtn" data-ov="edit">Cancel</button>
@@ -2330,7 +2331,6 @@ function assetUrl(string $path): string
                                 </select>
                                 <select id="todoEditAssigneeId" class="form-select" aria-label="Contact or project" required></select>
                             </div>
-                            <p class="overview-edited" id="todoDetailEdited"></p>
                         </div>
                     </div>
                     <!-- On a new to-do the assignee is applied right after it
@@ -2402,6 +2402,8 @@ function assetUrl(string $path): string
                         </form>
                         <div class="tlink-list" id="todoLinksList"></div>
                     </div>
+                    <!-- Who changed it last: at the end, asked only now and then -->
+                    <p class="overview-edited ov-edited-foot" id="todoDetailEdited"></p>
                 </div>
                 <div class="modal-footer ov-footer">
                     <button type="button" class="btn btn-secondary" id="cancelTodoEditBtn" data-ov="edit">Cancel</button>

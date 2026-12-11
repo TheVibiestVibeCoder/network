@@ -16336,8 +16336,9 @@ button.scope-rail:hover { background: var(--c-tint-3); }
     content: ",";
 }
 
-/* In the project's sheet the line ends the sheet, under everything else. */
-#projectOverviewModal .ov-edited-foot {
+/* In the project, contact and to-do sheets the line ends the sheet,
+   under everything else. */
+.ov-edited-foot {
     margin: 0;
     padding-top: 20px;
 }
