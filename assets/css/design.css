@@ -7902,7 +7902,7 @@ details.import-instructions p {
     align-self: stretch;
 }
 
-/* ---- The sums: head line, budget bar, legend ---- */
+/* ---- The sums: what is still open, the budget bar, a warning ---- */
 
 .ppay-sum {
     display: flex;
@@ -7924,20 +7924,18 @@ details.import-instructions p {
     color: var(--c-ink-3);
 }
 
-.ppay-sum-planned strong {
-    font-weight: 600;
-    color: var(--c-ink);
-    font-variant-numeric: tabular-nums;
-}
-
 .ppay-sum-open {
     font-weight: 500;
+    color: var(--c-ink-3);
+}
+
+.ppay-sum-open.is-done {
     color: var(--c-success-ink);
 }
 
 .ppay-sum-open strong {
-    font-size: var(--t-base);
-    font-weight: 700;
+    font-weight: 600;
+    color: var(--c-ink);
     white-space: nowrap;
     font-variant-numeric: tabular-nums;
 }
@@ -7978,12 +7976,21 @@ details.import-instructions p {
     color: var(--c-ink-2);
 }
 
-/* min to max of a budget range: the part that may or may not come */
+/* Not planned yet in a budget range: plain up to the min budget, hatched
+   from there to the max - the part that may or may not come. The plain
+   part is solid (the grey above, mixed onto the box), so no stripe shows
+   through it. */
 .ppay-bar-seg.is-range {
-    background: repeating-linear-gradient(-45deg, color-mix(in srgb, var(--c-ink) 12%, transparent) 0 3px, transparent 3px 6px);
+    background:
+        linear-gradient(to right, color-mix(in srgb, var(--c-ink) 12%, var(--c-tint-3)) 0 var(--plain, 0%), transparent var(--plain, 0%)),
+        repeating-linear-gradient(-45deg, color-mix(in srgb, var(--c-ink) 12%, transparent) 0 3px, transparent 3px 6px);
 }
 
 .ppay-bar-label {
+    min-width: 0;
+    padding: 0 6px;
+    overflow: hidden;
+    text-overflow: ellipsis;
     font-size: var(--t-xs);
     font-weight: 600;
     line-height: 1;
@@ -8007,43 +8014,6 @@ details.import-instructions p {
     border-radius: 1px;
     background: linear-gradient(var(--c-warning) 0 4px, transparent 4px calc(100% - 4px), var(--c-warning) calc(100% - 4px));
 }
-
-.ppay-legend {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 4px 16px;
-    margin: 0;
-    padding: 0;
-    list-style: none;
-    font-size: var(--t-xs);
-    color: var(--c-ink-3);
-}
-
-.ppay-legend li {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-}
-
-.ppay-legend strong {
-    font-weight: 600;
-    color: var(--c-ink-2);
-    white-space: nowrap;
-    font-variant-numeric: tabular-nums;
-}
-
-.ppay-key {
-    width: 8px;
-    height: 8px;
-    flex-shrink: 0;
-    border-radius: calc(2px * var(--squircle-scale)); corner-shape: var(--squircle-shape);
-}
-
-.ppay-key.is-paid { background: var(--c-success); }
-.ppay-key.is-invoiced { background: var(--c-accent); }
-.ppay-key.is-late { background: var(--c-danger); }
-.ppay-key.is-due { background: color-mix(in srgb, var(--c-ink) 12%, transparent); }
-.ppay-key.is-rest { background: var(--c-tint); box-shadow: inset 0 0 0 1px var(--c-line-strong); }
 
 .ppay-note {
     display: flex;

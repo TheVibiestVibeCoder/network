@@ -236,61 +236,36 @@
     const TONE_WORD = { paid: 'received', invoiced: 'invoiced', late: 'overdue', due: 'expected' };
 
     /**
-     * The sums under a list of payments, the same while reading and editing.
-     *
-     * A head line - planned against the budget, and what is still open - over
-     * the bar of the budget (paymentBar), then a legend with each tone's sum.
+     * Under a list of payments, the same while reading and editing: what is
+     * still open, the bar of the budget (paymentBar), and a warning when the
+     * payments go past the budget. Nothing the sheet already shows: the
+     * budget stands in its field above, each payment's state in the list,
+     * each amount and what is not planned yet in the bar. What is still open
+     * shows only where it adds up two or more open segments; with one, that
+     * segment already says it. With none, "Fully paid".
      */
     function sumBlock(sum, ctx, parts) {
-        if (sum.full) return fullBlock(sum, ctx, parts);
-        const b = sum.budget;
+        const b = sum.full ? null : sum.budget;
         const open = openLabel(sum);
-        const total = tone => parts.filter(x => x.tone === tone).reduce((t, x) => t + x.amount, 0);
-
-        const key = (tone, label, value) =>
-            `<li><span class="ppay-key is-${tone}" aria-hidden="true"></span>${esc(label)} <strong>${esc(value)}</strong></li>`;
-        const keys = ['paid', 'invoiced', 'late', 'due']
-            .map(t => (total(t) > 0.005 ? key(t, { paid: 'Paid', invoiced: 'Invoiced', late: 'Overdue', due: 'Expected' }[t], euro(total(t))) : ''))
-            .join('')
-            + (b && sum.unplanned.max > 0
-                ? key('rest', 'Not planned yet', sum.unplanned.min > 0 ? euroRange(sum.unplanned) : 'up to ' + euro(sum.unplanned.max))
-                : '');
+        const openParts = parts.filter(x => x.tone !== 'paid').length + (b && sum.unplanned.max > 0.005 ? 1 : 0);
+        const head = open.done || openParts > 1
+            ? `<div class="ppay-sum-head"><span class="ppay-sum-open${open.done ? ' is-done' : ''}">${open.html}</span></div>` : '';
 
         let note = '';
-        if (!b) {
-            note = '<p class="ppay-note">No budget set: the forecast uses the payments alone.</p>';
-        } else if (sum.above > 0) {
-            note = `<p class="ppay-note is-warn">${ICON_WARN}<span><strong>${esc(euro(sum.above))}</strong> above the ${b.min !== b.max ? 'max ' : ''}budget of ${esc(euro(b.max))}</span></p>`;
+        if (b && sum.above > 0) {
+            note = `<p class="ppay-note is-warn">${ICON_WARN}<span><strong>${esc(euro(sum.above))}</strong> above the ${b.min !== b.max ? 'max ' : ''}budget</span></p>`;
+        } else if (sum.full) {
+            const budget = budgetOf(ctx || {});
+            if (budget && (sum.planned < budget.min - 0.005 || sum.planned > budget.max + 0.005)) {
+                note = '<p class="ppay-note">The budget says otherwise; the forecast counts the payment.</p>';
+            }
         }
 
         return `
             <div class="ppay-sum">
-                <div class="ppay-sum-head">
-                    <span class="ppay-sum-planned">Planned <strong>${esc(euro(sum.planned))}</strong>${b ? ` of ${esc(euroRange(b))}` : ''}</span>
-                    <span class="ppay-sum-open${open.done ? ' is-done' : ''}">${open.html}</span>
-                </div>
+                ${head}
                 ${paymentBar(sum, parts)}
-                ${keys ? `<ul class="ppay-legend">${keys}</ul>` : ''}
                 ${note}
-            </div>`;
-    }
-
-    /**
-     * Under a payment in full: whether it has come in, its bar, and the
-     * budget for reference when it says something else.
-     */
-    function fullBlock(sum, ctx, parts) {
-        const open = openLabel(sum);
-        const b = budgetOf(ctx || {});
-        const differs = b && (sum.planned < b.min - 0.005 || sum.planned > b.max + 0.005);
-        return `
-            <div class="ppay-sum">
-                <div class="ppay-sum-head">
-                    <span class="ppay-sum-planned">Payment in full <strong>${esc(euro(sum.planned))}</strong></span>
-                    <span class="ppay-sum-open${open.done ? ' is-done' : ''}">${open.html}</span>
-                </div>
-                ${paymentBar(sum, parts)}
-                ${differs ? `<p class="ppay-note">The budget is ${esc(euroRange(b))}; the forecast counts the payment.</p>` : ''}
             </div>`;
     }
 
@@ -298,8 +273,8 @@
      * The bar of the budget in the project sheet: each payment in month
      * order as wide as its amount, with its amount inside where it fits -
      * received green, invoiced blue, overdue red, expected grey. Budget no
-     * payment covers yet follows in grey, the uncertain part of a range
-     * (min to max) hatched. The bar scales to the budget, or to the payments
+     * payment covers yet follows in grey with "... not planned", the
+     * uncertain part of a range (min to max) hatched. The bar scales to the budget, or to the payments
      * when they go past it, and then marks where the budget ends.
      */
     function paymentBar(sum, parts) {
@@ -310,12 +285,14 @@
 
         const segs = parts.map(x =>
             `<span class="ppay-bar-seg is-${x.tone}" style="flex-basis:${pct(x.amount)}" title="${esc(line(x))}"><span class="ppay-bar-label">${esc(euro(x.amount))}</span></span>`).join('');
+        // Budget no payment covers yet: one segment, plain up to the min
+        // budget and hatched from there to the max, with what it comes to.
         let rest = '';
         if (b && sum.unplanned.max > 0.005) {
             const sure = sum.unplanned.min;
-            const maybe = sum.unplanned.max - sum.unplanned.min;
-            if (sure > 0.005) rest += `<span class="ppay-bar-seg is-rest" style="flex-basis:${pct(sure)}" title="${esc('Not planned yet: ' + euro(sure))}"></span>`;
-            if (maybe > 0.005) rest += `<span class="ppay-bar-seg is-rest is-range" style="flex-basis:${pct(maybe)}" title="${esc('Up to the max budget: ' + euro(maybe))}"></span>`;
+            const what = sure > 0.005 ? euroRange(sum.unplanned) : 'up to ' + euro(sum.unplanned.max);
+            const plain = ((sure / sum.unplanned.max) * 100).toFixed(2) + '%';
+            rest = `<span class="ppay-bar-seg is-rest${sure < sum.unplanned.max - 0.005 ? ' is-range' : ''}" style="flex-basis:${pct(sum.unplanned.max)};--plain:${plain}" title="${esc('Not planned yet: ' + what)}"><span class="ppay-bar-label">${esc(what)} not planned</span></span>`;
         }
         const mark = b && sum.above > 0 ? `<span class="ppay-bar-mark" style="left:${pct(b.max)}"></span>` : '';
 

@@ -138,9 +138,23 @@
         };
         PP.renderView(project, summary, list, null);
         const tones = (list.innerHTML.match(/ppay-bar-seg is-[a-z-]+( is-range)?/g) || []).map(x => x.slice(16));
-        eq(tones, ['paid', 'late', 'invoiced', 'due', 'rest', 'rest is-range'], 'month order; a month gone by is overdue; the rest up to min, then to max hatched');
-        eq((list.innerHTML.match(/ppay-bar-label">([^<]*)</g) || []).length, 4, 'every payment carries its amount');
-        eq(/ppay-key is-invoiced[^]*Invoiced <strong>4\.000/.test(list.innerHTML), true, 'the legend sums the invoiced part');
+        eq(tones, ['paid', 'late', 'invoiced', 'due', 'rest is-range'], 'month order; a month gone by is overdue; the rest one segment, hatched past the min');
+        eq(/--plain:16\.67%/.test(list.innerHTML), true, 'plain up to the min budget, 1.000 of the 6.000 € not planned');
+        const labels = (list.innerHTML.match(/ppay-bar-label">([^<]*)</g) || []).map(x => x.slice(16, -1));
+        eq(labels.length, 5, 'every payment carries its amount, and the rest what is not planned');
+        eq(labels[4], PP.euroRange({ min: 1000, max: 6000 }) + ' not planned', 'the rest says how much is not planned');
+        eq(/ppay-legend|Planned|of 15\.000/.test(list.innerHTML), false, 'no legend, no planned line, no budget repeated');
+        eq(/ppay-sum-open">[^]*still open/.test(list.innerHTML), true, 'what is still open, over several segments');
+
+        const full = { budget_min: 7000, budget_max: 7000, payments: JSON.stringify([Object.assign(pay('2099-01', 7000), { full: true })]) };
+        PP.renderView(full, summary, list, null);
+        eq(/ppay-sum-open/.test(list.innerHTML), false, 'a payment in full: its one segment says it, no line repeats it');
+        const one = { budget_min: 30000, budget_max: 30000, payments: JSON.stringify([pay('2020-01', 500, true), pay('2099-01', 29500)]) };
+        PP.renderView(one, summary, list, null);
+        eq(/ppay-sum-open/.test(list.innerHTML), false, 'one open segment: no line repeats it');
+        const done = { budget_min: 8000, budget_max: 8000, payments: JSON.stringify([pay('2020-01', 4000, true), pay('2020-03', 4000, true)]) };
+        PP.renderView(done, summary, list, null);
+        eq(/ppay-sum-open is-done[^]*Fully paid/.test(list.innerHTML), true, 'nothing open: Fully paid');
 
         const over = { budget_min: 5000, budget_max: 5000, payments: JSON.stringify([pay('2099-01', 4000), pay('2099-03', 3000)]) };
         PP.renderView(over, summary, list, null);
