@@ -5195,7 +5195,13 @@
         setDetailValue(elements.projectOverviewStartDate, project.start_date
             ? window.CRMFormat.date(project.start_date)
             : '');
-        setDetailValue(elements.projectOverviewStage, window.CRMFormat.stage(project.stage));
+        // The stage as a chip in its colour, like the product next to it.
+        if (elements.projectOverviewStage) {
+            const stage = project.stage || 'Lead';
+            const stageKey = String(stage).toLowerCase().replace(/ /g, '-');
+            elements.projectOverviewStage.innerHTML = `<span class="product-chip stage-chip" data-stage="${escapeHtml(stageKey)}">${escapeHtml(window.CRMFormat.stage(stage))}</span>`;
+            elements.projectOverviewStage.classList.remove('detail-empty');
+        }
         const productView = document.getElementById('projectOverviewProduct');
         if (productView) {
             productView.innerHTML = project.product ? productChip(project.product) : PRODUCT_MISSING;

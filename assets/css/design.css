@@ -12483,6 +12483,12 @@ details.import-instructions p {
     border-top: 1px solid var(--c-line-2);
 }
 
+/* The first section has no hairline to keep clear of: it follows the name
+   and company closely (about 22px), not a whole section's room below them. */
+:is(#projectOverviewModal, #todoDetailModal, #overviewModal, #eventSheet, #reviewDetailModal, #companyNotesModal, #userSheet) .overview-section:not(.overview-section ~ *) {
+    padding-top: 4px;
+}
+
 :is(#projectOverviewModal, #todoDetailModal, #overviewModal, #eventSheet, #reviewDetailModal, #companyNotesModal, #userSheet) .overview-section:last-child {
     padding-bottom: 4px;
 }
@@ -13019,6 +13025,13 @@ textarea.form-input:focus,
     border-radius: 50%;
     background: var(--product-tone);
 }
+
+/* The stage in a project's sheet: the product's chip in the stage's colour. */
+.stage-chip { --product-tone: var(--stage-lead); }
+.stage-chip[data-stage="in-progress"] { --product-tone: var(--stage-progress); }
+.stage-chip[data-stage="proposal"] { --product-tone: var(--stage-proposal); }
+.stage-chip[data-stage="negotiation"] { --product-tone: var(--stage-negotiation); }
+.stage-chip[data-stage="complete"] { --product-tone: var(--stage-complete); }
 
 /* A company name that opens its sheet: underlined only on hover. */
 .ov-company-link {
