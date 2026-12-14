@@ -1408,6 +1408,8 @@ input[type="checkbox"] {
 .project-stage-badge.stage-proposal { --stage-tone: var(--stage-proposal); }
 .project-stage-badge.stage-negotiation { --stage-tone: var(--stage-negotiation); }
 .project-stage-badge.stage-complete { --stage-tone: var(--stage-complete); }
+/* The product beside the stage (project sheet, meeting): the same pill in its colour. */
+.project-stage-badge.is-product { --stage-tone: var(--product-tone, var(--product-other)); }
 
 /* --------------------------------------------------------------------------
    7. Motion
@@ -14107,9 +14109,6 @@ textarea.form-input:focus,
 .title-tag.is-stage.stage-complete { --stage-tone: var(--stage-complete); }
 
 .project-row-main .title-tag { margin-left: 0; flex: none; vertical-align: 0; }
-
-/* The product in a project's sheet and in the meeting: the cards' tag, on its own. */
-.detail-value > .title-tag { margin-left: 0; vertical-align: 0; }
 
 /* Stage / Product in the projects' title bar. */
 .project-group-switch .segmented-btn {

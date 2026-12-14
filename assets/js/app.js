@@ -5199,9 +5199,9 @@
         }
         const productView = document.getElementById('projectOverviewProduct');
         if (productView) {
-            // The product as the project cards show it: the tag after the title.
+            // The product as the same pill as the stage, in the product's colour.
             productView.innerHTML = project.product
-                ? `<span class="title-tag" data-product="${escapeHtml(project.product)}">${escapeHtml(project.product)}</span>`
+                ? `<span class="project-stage-badge is-product" data-product="${escapeHtml(project.product)}">${escapeHtml(project.product)}</span>`
                 : PRODUCT_MISSING;
             const missing = productView.querySelector('[data-product-missing]');
             if (missing) missing.addEventListener('click', () => {

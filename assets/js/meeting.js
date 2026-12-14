@@ -853,7 +853,7 @@
                         ? `<span class="meeting-person">${personChip(p.assigned_to, p.assigned_to_name)}${escapeHtml(p.assigned_to_name)}</span>`
                         : 'Nobody')}
                     ${fact('Product', p.product
-                        ? `<span class="title-tag" data-product="${escapeHtml(p.product)}">${escapeHtml(p.product)}</span>`
+                        ? `<span class="project-stage-badge is-product" data-product="${escapeHtml(p.product)}">${escapeHtml(p.product)}</span>`
                         : '<button type="button" class="product-missing" data-meeting-open-project data-mode="edit" data-focus="product" title="No product yet - pick one">No product</button>')}
                     ${fact('Budget', escapeHtml(budget || '—'))}
                     ${fact('Chance', escapeHtml(p.success_chance !== null ? p.success_chance + '%' : '—'))}
