@@ -437,6 +437,16 @@
     background: var(--c-sunken);
 }
 
+.mlog-title {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin: 0;
+    color: var(--c-claude);
+    font-size: var(--t-xs);
+    font-weight: 700;
+}
+
 .mlog-project {
     display: block;
     width: 100%;

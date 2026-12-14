@@ -1029,6 +1029,7 @@
 
         return `
             <aside class="meeting-log" aria-label="What Claude made of it">
+                <h3 class="mlog-title">${ICON_CLAUDE}<span>Proposals</span></h3>
                 ${groups.map(({ project, index, jobs }) => `
                     <div class="mlog-group${index === state.index ? ' is-current' : ''}">
                         <button type="button" class="mlog-project" data-meeting-goto="${index}" title="Go to ${escapeHtml(project.name)}">${escapeHtml(project.name)}</button>
