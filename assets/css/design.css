@@ -16087,30 +16087,22 @@ button.ins-pop-row:hover, button.ins-pop-row:focus-visible { background: var(--c
    is missing; a click edits the project with the product field ready.
    ========================================================================== */
 
+/* The same pill as the stage beside it (.project-stage-badge), only dashed
+   and in gold, so a missing product stands out. */
 .product-missing {
     display: inline-flex;
     align-items: center;
-    gap: 6px;
-    height: auto;
-    padding: 1px 9px;
+    box-sizing: border-box;
+    height: 22px;
+    padding: 0 9px;
     border: 1px dashed color-mix(in srgb, var(--c-warning) 75%, var(--c-surface));
-    border-radius: 999px; corner-shape: round;
+    border-radius: var(--r-full); corner-shape: round;
     background: color-mix(in srgb, var(--c-warning) 7%, var(--c-surface));
     color: var(--c-warning-ink);
-    font: 600 var(--t-xs)/1.5 var(--font);
+    font: 600 var(--t-xs)/1 var(--font);
     white-space: nowrap;
     cursor: pointer;
     transition: background-color var(--dur-1) var(--ease);
-}
-
-/* An empty ring where the product's dot would be. */
-.product-missing::before {
-    content: '';
-    width: 7px;
-    height: 7px;
-    box-sizing: border-box;
-    border: 1.5px solid currentColor;
-    border-radius: 50%;
 }
 
 .product-missing:hover { background: var(--c-warning-soft); }
