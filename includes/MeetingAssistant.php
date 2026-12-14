@@ -185,6 +185,7 @@ class MeetingAssistant
                 'name' => (string) $project['name'],
                 'company' => $project['company'],
                 'stage' => (string) $project['stage'],
+                'product' => ($project['product'] ?? '') !== '' ? (string) $project['product'] : null,
                 'description' => $project['description'],
                 'start_date' => $project['start_date'] ?: null,
                 'estimated_completion' => $project['estimated_completion'] ?: null,
