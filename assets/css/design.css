@@ -13026,13 +13026,6 @@ textarea.form-input:focus,
     background: var(--product-tone);
 }
 
-/* The stage in a project's sheet: the product's chip in the stage's colour. */
-.stage-chip { --product-tone: var(--stage-lead); }
-.stage-chip[data-stage="in-progress"] { --product-tone: var(--stage-progress); }
-.stage-chip[data-stage="proposal"] { --product-tone: var(--stage-proposal); }
-.stage-chip[data-stage="negotiation"] { --product-tone: var(--stage-negotiation); }
-.stage-chip[data-stage="complete"] { --product-tone: var(--stage-complete); }
-
 /* A company name that opens its sheet: underlined only on hover. */
 .ov-company-link {
     padding: 0;
@@ -14114,6 +14107,9 @@ textarea.form-input:focus,
 .title-tag.is-stage.stage-complete { --stage-tone: var(--stage-complete); }
 
 .project-row-main .title-tag { margin-left: 0; flex: none; vertical-align: 0; }
+
+/* The product in a project's sheet and in the meeting: the cards' tag, on its own. */
+.detail-value > .title-tag { margin-left: 0; vertical-align: 0; }
 
 /* Stage / Product in the projects' title bar. */
 .project-group-switch .segmented-btn {

@@ -55,20 +55,6 @@
     font-size: var(--t-sm);
 }
 
-.meeting-stage {
-    --stage-tone: var(--stage-lead);
-    padding: 2px 9px;
-    border-radius: var(--r-full); corner-shape: round;
-    background: color-mix(in srgb, var(--stage-tone) 16%, var(--c-surface));
-    color: color-mix(in srgb, var(--stage-tone) 70%, var(--c-ink));
-    font-size: var(--t-xs);
-    font-weight: 600;
-}
-
-.meeting-stage.stage-in-progress { --stage-tone: var(--stage-progress); }
-.meeting-stage.stage-proposal { --stage-tone: var(--stage-proposal); }
-.meeting-stage.stage-negotiation { --stage-tone: var(--stage-negotiation); }
-.meeting-stage.stage-complete { --stage-tone: var(--stage-complete); }
 
 .meeting-icon-btn {
     display: inline-grid;
@@ -762,10 +748,6 @@
 
 .mrev-group-head .review-group-title {
     margin: 0;
-}
-
-.mrev-group-head .meeting-stage {
-    font-size: var(--t-xs);
 }
 
 /* What was already decided reads quieter than what still waits. */

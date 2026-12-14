@@ -848,12 +848,12 @@
                     <button type="button" class="ov-add-btn" data-meeting-open-project data-mode="edit" title="Edit the project">Edit</button>
                 </div>
                 <div class="overview-details">
-                    ${fact('Stage', `<span class="meeting-stage stage-${stageClass(p.stage)}">${escapeHtml(window.CRMFormat.stage(p.stage))}</span>`)}
+                    ${fact('Stage', `<span class="project-stage-badge stage-${stageClass(p.stage)}">${escapeHtml(window.CRMFormat.stage(p.stage))}</span>`)}
                     ${fact('Responsible', p.assigned_to_name
                         ? `<span class="meeting-person">${personChip(p.assigned_to, p.assigned_to_name)}${escapeHtml(p.assigned_to_name)}</span>`
                         : 'Nobody')}
                     ${fact('Product', p.product
-                        ? `<span class="product-chip" data-product="${escapeHtml(p.product)}">${escapeHtml(p.product)}</span>`
+                        ? `<span class="title-tag" data-product="${escapeHtml(p.product)}">${escapeHtml(p.product)}</span>`
                         : '<button type="button" class="product-missing" data-meeting-open-project data-mode="edit" data-focus="product" title="No product yet - pick one">No product</button>')}
                     ${fact('Budget', escapeHtml(budget || '—'))}
                     ${fact('Chance', escapeHtml(p.success_chance !== null ? p.success_chance + '%' : '—'))}
@@ -1150,7 +1150,7 @@
                 <section class="review-group mrev-group" aria-label="${escapeHtml(project.name)}">
                     <div class="mrev-group-head">
                         <h2 class="review-group-title">
-                            <span class="meeting-stage stage-${stageClass(project.stage)}">${escapeHtml(window.CRMFormat.stage(project.stage))}</span>
+                            <span class="project-stage-badge stage-${stageClass(project.stage)}">${escapeHtml(window.CRMFormat.stage(project.stage))}</span>
                             ${escapeHtml(project.name)}
                             ${waiting.length ? `<span class="review-group-count">${waiting.length}</span>` : ''}
                         </h2>

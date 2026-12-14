@@ -4729,11 +4729,6 @@
         });
     }
 
-    /** A project's product as a small chip, or nothing. */
-    function productChip(product) {
-        return product ? `<span class="product-chip" data-product="${escapeHtml(product)}">${escapeHtml(product)}</span>` : '';
-    }
-
     /**
      * Where a project has no product yet: a dashed gold chip that says it is
      * missing; a click edits the project with the product field ready.
@@ -5195,16 +5190,19 @@
         setDetailValue(elements.projectOverviewStartDate, project.start_date
             ? window.CRMFormat.date(project.start_date)
             : '');
-        // The stage as a chip in its colour, like the product next to it.
+        // The stage as the project cards show it: a pill in its colour.
         if (elements.projectOverviewStage) {
             const stage = project.stage || 'Lead';
             const stageKey = String(stage).toLowerCase().replace(/ /g, '-');
-            elements.projectOverviewStage.innerHTML = `<span class="product-chip stage-chip" data-stage="${escapeHtml(stageKey)}">${escapeHtml(window.CRMFormat.stage(stage))}</span>`;
+            elements.projectOverviewStage.innerHTML = `<span class="project-stage-badge stage-${escapeHtml(stageKey)}">${escapeHtml(window.CRMFormat.stage(stage))}</span>`;
             elements.projectOverviewStage.classList.remove('detail-empty');
         }
         const productView = document.getElementById('projectOverviewProduct');
         if (productView) {
-            productView.innerHTML = project.product ? productChip(project.product) : PRODUCT_MISSING;
+            // The product as the project cards show it: the tag after the title.
+            productView.innerHTML = project.product
+                ? `<span class="title-tag" data-product="${escapeHtml(project.product)}">${escapeHtml(project.product)}</span>`
+                : PRODUCT_MISSING;
             const missing = productView.querySelector('[data-product-missing]');
             if (missing) missing.addEventListener('click', () => {
                 enterProjectEdit();
