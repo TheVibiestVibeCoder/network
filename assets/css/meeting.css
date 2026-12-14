@@ -412,6 +412,107 @@
 .meeting-summary-row.meeting-job--done .meeting-summary-state { color: var(--c-success-ink); }
 .meeting-summary-row.meeting-job--failed .meeting-summary-state { color: var(--c-danger-ink); }
 
+/* ---- Log: what Claude made of each project sent so far ---------------------
+   A narrow third column, only once something was sent. One line per proposal,
+   to see at a glance whether Claude picked up what was meant. */
+
+@media (min-width: 1041px) {
+    #meetingModal .meeting-content:has(.meeting-body.has-log) {
+        width: min(1340px, 100%);
+    }
+
+    .meeting-body.has-log {
+        grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr) 230px;
+    }
+}
+
+.meeting-log {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    min-height: 0;
+    padding: 18px 16px 20px;
+    overflow-y: auto;
+    border-left: 1px solid var(--c-line);
+    background: var(--c-sunken);
+}
+
+.mlog-project {
+    display: block;
+    width: 100%;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--c-ink-2);
+    font: inherit;
+    font-size: var(--t-xs);
+    font-weight: 600;
+    text-align: left;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    cursor: pointer;
+}
+
+.mlog-project:hover {
+    color: var(--c-accent);
+    text-decoration: underline;
+}
+
+.mlog-group.is-current .mlog-project {
+    color: var(--c-ink);
+}
+
+.mlog-items {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    margin: 5px 0 0;
+    padding: 0;
+    list-style: none;
+}
+
+.mlog-items li {
+    display: flex;
+    align-items: baseline;
+    gap: 6px;
+    min-width: 0;
+    font-size: var(--t-xs);
+    line-height: 1.35;
+}
+
+.mlog-kind {
+    flex-shrink: 0;
+    width: 58px;
+    color: var(--c-claude);
+    font-size: 10px;
+    font-weight: 700;
+}
+
+.mlog-label {
+    min-width: 0;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    color: var(--c-ink);
+}
+
+.mlog-items .mlog-state {
+    color: var(--c-ink-3);
+}
+
+.mlog-items .mlog-state--failed {
+    color: var(--c-danger-ink);
+}
+
+/* Too narrow for three columns: the log gives way, the summary at the end
+   still lists everything. */
+@media (max-width: 1040px) {
+    .meeting-log {
+        display: none;
+    }
+}
+
 /* ---- Narrow screens: one column, details above ---------------------------- */
 
 @media (max-width: 820px) {

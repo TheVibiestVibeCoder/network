@@ -549,8 +549,11 @@
     }
 
     function go(step) {
-        const next = state.index + step;
-        if (next < 0 || next >= state.projects.length) return;
+        goTo(state.index + step);
+    }
+
+    function goTo(next) {
+        if (next === state.index || next < 0 || next >= state.projects.length) return;
         submitCurrent();
         state.index = next;
         persist();
@@ -678,7 +681,7 @@
 
         // Nor do the scrolled panes jump back to the top.
         const scrolled = {};
-        ['.meeting-details', '.meeting-summary', '.meeting-input'].forEach(sel => {
+        ['.meeting-details', '.meeting-summary', '.meeting-input', '.meeting-log'].forEach(sel => {
             const pane = modal.querySelector(sel);
             if (pane) scrolled[sel] = { top: pane.scrollTop, project: pane.closest('.meeting-content') && state.index };
         });
@@ -718,6 +721,7 @@
         const ctx = state.context;
         const count = state.projects.length;
         const busy = working();
+        const log = logHtml();
 
         return `
             <header class="meeting-head">
@@ -731,7 +735,7 @@
                 </div>
             </header>
 
-            <div class="meeting-body">
+            <div class="meeting-body${log ? ' has-log' : ''}">
                 <section class="meeting-details" aria-label="Project details">
                     ${ctx ? (ctx.error ? `<p class="meeting-error">${escapeHtml(ctx.error)}</p>` : detailsHtml(ctx)) : detailsSkeleton()}
                 </section>
@@ -744,6 +748,7 @@
                     </div>
                     ${jobsHtml(jobsFor(project.id))}
                 </section>
+                ${log}
             </div>
 
             <footer class="meeting-foot">
@@ -999,6 +1004,39 @@
             </div>`).join('')}</div>`;
     }
 
+    /**
+     * The log on the right: every project sent to Claude so far, in meeting
+     * order, with what Claude made of it - one short line per proposal - so
+     * a glance shows whether it picked up what was meant. Empty until
+     * something was sent.
+     */
+    function logHtml() {
+        const groups = state.projects
+            .map((project, index) => ({ project, index, jobs: jobsFor(project.id) }))
+            .filter(group => group.jobs.length);
+        if (!groups.length) return '';
+
+        const lines = job => {
+            if (job.status === 'working') return '<li class="mlog-state"><span class="meeting-spinner" aria-hidden="true"></span></li>';
+            if (job.status !== 'done') return `<li class="mlog-state mlog-state--failed" title="${escapeHtml(job.error || 'The page closed while Claude worked on this')}">Not processed</li>`;
+            const created = job.result.created || [];
+            const failed = job.result.failed || [];
+            if (!created.length && !failed.length) return `<li class="mlog-state">${job.result.answer ? 'Answered' : 'Nothing to change'}</li>`;
+            return created.map(item => `
+                <li title="${escapeHtml(item.label)}"><span class="mlog-kind">${escapeHtml(KIND_LABELS[item.type] || item.type)}</span><span class="mlog-label">${escapeHtml(item.label)}</span></li>`).join('')
+                + (failed.length ? `<li class="mlog-state mlog-state--failed" title="${escapeHtml(failed.join(' '))}">${plural(failed.length, 'item')} failed</li>` : '');
+        };
+
+        return `
+            <aside class="meeting-log" aria-label="What Claude made of it">
+                ${groups.map(({ project, index, jobs }) => `
+                    <div class="mlog-group${index === state.index ? ' is-current' : ''}">
+                        <button type="button" class="mlog-project" data-meeting-goto="${index}" title="Go to ${escapeHtml(project.name)}">${escapeHtml(project.name)}</button>
+                        <ul class="mlog-items">${jobs.map(lines).join('')}</ul>
+                    </div>`).join('')}
+            </aside>`;
+    }
+
     // ------------------------------------------------------------------
     // The summary: what the meeting proposed, project by project
     // ------------------------------------------------------------------
@@ -1220,6 +1258,7 @@
         else if (target.closest('[data-meeting-expand]')) open();
         else if (target.closest('[data-meeting-prev]')) go(-1);
         else if (target.closest('[data-meeting-next]')) go(1);
+        else if (target.closest('[data-meeting-goto]')) goTo(Number(target.closest('[data-meeting-goto]').dataset.meetingGoto));
         else if (target.closest('[data-meeting-end]')) end();
         else if (target.closest('[data-meeting-finish]')) finish();
         else if (target.closest('[data-meeting-send]')) submitCurrent();
