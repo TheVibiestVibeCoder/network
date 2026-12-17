@@ -19,7 +19,7 @@ class UserPrefs
         'money_entity' => ['dc', 'da'],
         // The last "What's new" the person went through to its end (assets/js/whats-new.js).
         // A new one is a new value here; '' is none yet.
-        'whats_new' => ['', '2026-12', '2027-01'],
+        'whats_new' => ['', '2026-12'],
     ];
 
     /** Every preference of the signed-in person, defaults filled in. */

@@ -51,67 +51,6 @@
             </div>`
     });
 
-    // Each edition its own pages; 2027-01 is tried out on the test admin first.
-    if (info.edition === '2027-01') pages2027();
-    else pages2026();
-
-    function pages2027() {
-        // Insights: the result of each month, profit up and loss down.
-        if (info.finance) {
-            const months = [['Jul', 42, 30], ['Aug', -18, 12], ['Sep', 64, 48], ['Oct', 30, -10], ['Nov', -26, 20], ['Dec', 52, 36]];
-            pages.push({
-                title: 'Net result per month',
-                text: 'Insights now shows what each month left over: a profit in green, a loss in red, the same month a year before in grey beside it. Click a month to see what came in and went out.',
-                stage: `
-                    <div class="wn-net">
-                        <div class="wn-net-plot">
-                            <span class="wn-net-zero"></span>
-                            ${months.map(([m, v, prev], i) => `<span class="wn-net-col" style="--i: ${i}">
-                                <span class="wn-net-bar is-prev ${prev >= 0 ? 'is-up' : 'is-down'}" style="--h: ${Math.abs(prev)}%"></span>
-                                <span class="wn-net-bar ${v >= 0 ? 'is-up' : 'is-down'}" style="--h: ${Math.abs(v)}%"></span>
-                                <span class="wn-net-m">${m}</span>
-                            </span>`).join('')}
-                        </div>
-                    </div>`
-            });
-        }
-
-        // Projects: the budget as one bar, a segment per payment.
-        pages.push({
-            title: 'The budget at a glance',
-            text: 'Every project card shows its budget as one bar, a part for each payment: received in green, invoiced in blue, overdue in red, still expected in grey.',
-            stage: `
-                <div class="wn-budget">
-                    <span class="wn-card-title">Training for a ministry</span>
-                    <span class="wn-budget-sum">12.000 €</span>
-                    <span class="wn-budget-bar">
-                        <span class="wn-seg is-paid" style="--w: 34%; --i: 0">4.000</span>
-                        <span class="wn-seg is-billed" style="--w: 25%; --i: 1">3.000</span>
-                        <span class="wn-seg is-overdue" style="--w: 16%; --i: 2">2.000</span>
-                        <span class="wn-seg is-expected" style="--w: 25%; --i: 3">3.000</span>
-                    </span>
-                </div>`
-        });
-
-        // Meeting mode: a log of what Claude made of each project.
-        if (info.meeting) {
-            pages.push({
-                title: 'Meeting log',
-                text: 'In meeting mode a narrow log on the right lists every project you sent so far, with one line for each proposal Claude made. Click a project to go back to it.',
-                stage: `
-                    <div class="wn-log">
-                        <span class="wn-log-head"><span class="wn-log-mark" aria-hidden="true"></span>Proposals</span>
-                        <span class="wn-log-proj" style="--i: 0">Workshops at schools</span>
-                        <span class="wn-log-line" style="--i: 1">Stage to Proposal</span>
-                        <span class="wn-log-line" style="--i: 2">To-do: send the offer</span>
-                        <span class="wn-log-proj" style="--i: 3">Monitoring the election</span>
-                        <span class="wn-log-line" style="--i: 4">Budget 8.000 – 10.000 €</span>
-                    </div>`
-            });
-        }
-    }
-
-    function pages2026() {
     // Consulting and Awareness: the mark at the top left switches between
     // them, and the projects follow.
     pages.push({
@@ -175,8 +114,6 @@
                 <span class="wn-today" aria-hidden="true"></span>
             </div>`
     });
-
-    }
 
     const changes = pages.length - 1;
     pages[0].text = `${changes === 3 ? 'Three' : changes === 2 ? 'Two' : changes} changes from the last days, each in a few seconds.`;

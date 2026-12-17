@@ -315,15 +315,10 @@ if ($isAuthenticated) {
 // is a new edition here and in UserPrefs::ALLOWED['whats_new'].
 $whatsNew = null;
 if ($isAuthenticated) {
-    // The next edition is tried out on the local test admin first
-    // (dev/TESTING-CREDENTIALS.md) - an account no real instance has.
-    $whatsNewEdition = ($currentUser['email'] ?? '') === 'admin@test.local' ? '2027-01' : '2026-12';
+    $whatsNewEdition = '2026-12';
     if (UserPrefs::get(Database::getInstance(), 'whats_new') !== $whatsNewEdition) {
         $whatsNew = [
             'edition' => $whatsNewEdition,
-            // Insights and its figures: only for whoever has the finance right.
-            'finance' => Rights::can('finance'),
-            'meeting' => $meetingEnabled,
             // Who gets which page: guests only for whoever may make appointments.
             'entities' => count(Rights::readableEntities()),
             'entityName' => Rights::readableEntities() ? Rights::ENTITIES[Rights::readableEntities()[0]]['name'] : '',
