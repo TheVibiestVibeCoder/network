@@ -9051,7 +9051,7 @@ details.import-instructions p {
 
 .home-news-list li { display: flex; min-width: 0; }
 
-/* One item, as a Bookkeeping entry: white, a hairline, grey on hover. */
+/* One item: a grey surface of its own, no outline - darker on hover. */
 .home-news-card {
     --wl-type: var(--type-todo);
     flex: 1;
@@ -9061,14 +9061,14 @@ details.import-instructions p {
     gap: 2px;
     min-width: 0;
     padding: 12px 14px;
-    border: 1px solid var(--c-line);
+    border: 0;
     border-radius: var(--r-md); corner-shape: var(--squircle-shape);
-    background: var(--c-surface);
+    background: var(--ctl);
     color: var(--c-ink);
     font: inherit;
     text-align: left;
     cursor: pointer;
-    transition: border-color var(--dur-1) var(--ease), background-color var(--dur-1) var(--ease);
+    transition: background-color var(--dur-1) var(--ease);
 }
 
 .home-news-card[data-type="project"] { --wl-type: var(--type-project); }
@@ -9076,8 +9076,7 @@ details.import-instructions p {
 .home-news-card[data-type="bookkeeping"] { --wl-type: var(--type-bookkeeping); }
 
 .home-news-card:hover {
-    border-color: var(--c-line-strong);
-    background: var(--c-tint-3);
+    background: var(--ctl-hover);
 }
 
 .home-news-top {
@@ -9139,19 +9138,19 @@ details.import-instructions p {
     place-items: center;
     align-content: center;
     padding: 12px;
-    border: 1px solid var(--c-line);
+    border: 0;
     border-radius: var(--r-md); corner-shape: var(--squircle-shape);
-    background: var(--c-surface);
+    background: var(--ctl);
     color: var(--c-ink-3);
     font: 500 var(--t-sm)/1.3 var(--font);
     cursor: pointer;
-    transition: border-color var(--dur-1) var(--ease), background-color var(--dur-1) var(--ease);
+    transition: background-color var(--dur-1) var(--ease);
 }
 
 .home-news-more b { display: block; color: var(--c-ink); font-size: var(--t-md); font-weight: 600; }
-.home-news-more:hover { border-color: var(--c-line-strong); background: var(--c-tint-3); }
+.home-news-more:hover { background: var(--ctl-hover); }
 .home-news-more.is-static { cursor: default; }
-.home-news-more.is-static:hover { border-color: var(--c-line); background: var(--c-surface); }
+.home-news-more.is-static:hover { background: var(--ctl); }
 
 .home-news-dismiss {
     height: 28px;
@@ -9877,7 +9876,7 @@ details.import-instructions p {
     margin: 0 0 20px;
 }
 
-/* The entries as small cards side by side: date, partner, amount. */
+/* The entries as small cards side by side: date, partner, amount - each a grey surface, no outline. */
 #workloadView .home-bk .home-bk-list {
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
@@ -9904,16 +9903,15 @@ details.import-instructions p {
     gap: 2px;
     min-height: 0;
     padding: 12px 14px;
-    border: 1px solid var(--c-line);
+    border: 0;
     border-radius: var(--r-md); corner-shape: var(--squircle-shape);
-    background: var(--c-surface);
+    background: var(--ctl);
     text-align: left;
-    transition: border-color var(--dur-1) var(--ease), background-color var(--dur-1) var(--ease);
+    transition: background-color var(--dur-1) var(--ease);
 }
 
 #workloadView .home-bk .home-bk-item:hover {
-    border-color: var(--c-line-strong);
-    background: var(--c-tint-3);
+    background: var(--ctl-hover);
 }
 
 .home-bk-date {
@@ -9946,9 +9944,8 @@ details.import-instructions p {
 
 /* Dropping a PDF: the card itself lights up. */
 #workloadView .home-bk .home-bk-item.is-drop-target {
-    border-color: var(--c-accent);
     background: var(--c-accent-soft);
-    box-shadow: inset 0 0 0 1px var(--c-accent);
+    box-shadow: inset 0 0 0 1.5px var(--c-accent);
 }
 
 /* ---- Loading: the dashboard's own cards with placeholders (workload.js) ---- */
