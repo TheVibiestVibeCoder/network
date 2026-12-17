@@ -312,9 +312,12 @@ if ($isAuthenticated) {
 
 // "What's new" (assets/js/whats-new.js): shown until the person has gone
 // through it to "Done"; closing it brings it back next time. A new release
-// is a new edition here and in UserPrefs::ALLOWED['whats_new'].
+// is a new edition here and in UserPrefs::ALLOWED['whats_new'], and its pages.
+// Switched off until there is something new to show (WHATS_NEW_ON): an
+// edition gone through stays gone, so nobody sees it twice.
+const WHATS_NEW_ON = false;
 $whatsNew = null;
-if ($isAuthenticated) {
+if ($isAuthenticated && WHATS_NEW_ON) {
     $whatsNewEdition = '2026-12';
     if (UserPrefs::get(Database::getInstance(), 'whats_new') !== $whatsNewEdition) {
         $whatsNew = [
