@@ -45,7 +45,8 @@
 
     // Rows shown before "Show N more", per card; news rows before "+N more".
     const LIST_LIMIT = 8;
-    const NEWS_LIMIT = 3;
+    // One row of four: four cards, or three and the card that opens the rest.
+    const NEWS_ROW = 4;
 
     const els = {};
     let initialized = false;
@@ -551,32 +552,35 @@
     }
 
     /**
-     * What has been assigned to you since you last looked. A small card: a
-     * head with the count and "Mark as seen", then one row per item - its
-     * kind, its title and what it belongs to, and who handed it over when -
-     * each one click from its record. The first few show; "+N more" opens
-     * the rest.
+     * What has been assigned to you since you last looked: a head with the
+     * count and "Mark as seen", then one card per item side by side - on top
+     * the kind's icon in its colour and the kind, then the title and what it
+     * belongs to, at the foot who handed it over when. Each card opens its
+     * record. The first few show; a last card opens the rest.
      */
     function newsBox() {
         const news = state.news;
         if (!news || !news.items || news.items.length === 0) return '';
 
-        const items = state.ui.allNews ? news.items : news.items.slice(0, NEWS_LIMIT);
+        const limit = news.items.length > NEWS_ROW ? NEWS_ROW - 1 : NEWS_ROW;
+        const items = state.ui.allNews ? news.items : news.items.slice(0, limit);
 
-        const rows = items.map(item => {
+        const cards = items.map(item => {
             const type = NEWS_LABELS[item.type] ? item.type : 'todo';
-            const by = item.assigned_by_name ? 'from ' + item.assigned_by_name : '';
-            const meta = [by, describeWhen(item.assigned_at)].filter(Boolean).join(' · ');
+            const by = item.assigned_by_name ? 'From ' + item.assigned_by_name : '';
+            const when = describeWhen(item.assigned_at);
 
             return `
                 <li>
-                    <button type="button" class="home-news-row" data-workload-open="${type}" data-id="${item.id}">
-                        <span class="home-news-type" data-type="${type}">${NEWS_LABELS[type]}</span>
-                        <span class="home-news-main">
-                            <span class="home-news-title">${escapeHtml(item.title)}</span>
-                            ${item.context ? `<span class="home-news-context">${escapeHtml(item.context)}</span>` : ''}
+                    <button type="button" class="home-news-card" data-type="${type}" data-workload-open="${type}" data-id="${item.id}">
+                        <span class="home-news-top">
+                            <span class="home-news-kind" aria-hidden="true">${NEWS_ICONS[type]}</span>
+                            <span class="home-news-type">${NEWS_LABELS[type]}</span>
+                            ${when ? `<span class="home-news-when">${escapeHtml(when)}</span>` : ''}
                         </span>
-                        ${meta ? `<span class="home-news-meta">${escapeHtml(meta)}</span>` : ''}
+                        <span class="home-news-title">${escapeHtml(item.title)}</span>
+                        ${item.context ? `<span class="home-news-context">${escapeHtml(item.context)}</span>` : ''}
+                        ${by ? `<span class="home-news-by">${escapeHtml(by)}</span>` : ''}
                     </button>
                 </li>`;
         }).join('');
@@ -584,12 +588,12 @@
         // Up to twenty arrive; beyond that the feed only knows how many.
         const hidden = news.total - items.length;
         let more = '';
-        if (news.items.length > NEWS_LIMIT) {
-            more = `<button type="button" class="home-news-more" data-home-more="news" data-fk="more-news" aria-expanded="${state.ui.allNews}">
-                        ${state.ui.allNews ? 'Show less' : `Show ${hidden} more`}
-                    </button>`;
+        if (news.items.length > limit) {
+            more = `<li><button type="button" class="home-news-more" data-home-more="news" data-fk="more-news" aria-expanded="${state.ui.allNews}">
+                        ${state.ui.allNews ? 'Show less' : `<b>+${hidden}</b> more`}
+                    </button></li>`;
         } else if (hidden > 0) {
-            more = `<span class="home-news-rest">and ${hidden} more</span>`;
+            more = `<li><span class="home-news-more is-static"><b>+${hidden}</b> more</span></li>`;
         }
 
         return `
@@ -600,8 +604,7 @@
                     <span class="home-news-count" title="Assigned to you since you last looked">${news.total}</span>
                     <button type="button" class="home-news-dismiss" data-workload-news-seen>Mark as seen</button>
                 </div>
-                <ul class="home-news-list">${rows}</ul>
-                ${more ? `<div class="home-news-foot">${more}</div>` : ''}
+                <ul class="home-news-list">${cards}${more}</ul>
             </section>`;
     }
 
@@ -887,6 +890,14 @@
 
     // "New for you": a bell.
     const ICON_NEW = '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M6 16v-5a6 6 0 0 1 12 0v5l1.5 2h-15z"/><path d="M10 20.5a2 2 0 0 0 4 0"/></svg>';
+
+    // "New for you": each kind's icon, as the sidebar draws to-dos and projects.
+    const NEWS_ICONS = {
+        todo: '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="3.5" width="17" height="17" rx="4"/><path d="m8.5 12 2.5 2.5 4.5-5"/></svg>',
+        project: '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="7" width="18" height="13" rx="2.5"/><path d="M8.5 7V5.5a2 2 0 0 1 2-2h3a2 2 0 0 1 2 2V7"/><path d="M3 12.5h18"/></svg>',
+        contact: '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="3.5"/><path d="M5 20c0-3.9 3.1-6.5 7-6.5s7 2.6 7 6.5"/></svg>',
+        bookkeeping: '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3.5h12a1 1 0 0 1 1 1V21l-2.5-1.6L14 21l-2-1.6L10 21l-2.5-1.6L5 21V4.5a1 1 0 0 1 1-1z"/><path d="M9 8.5h6M9 12.5h6"/></svg>'
+    };
 
     // The small cards' icons: one per kind of thing.
     const TYPE_ICONS = {

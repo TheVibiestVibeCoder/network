@@ -9009,25 +9009,25 @@ details.import-instructions p {
     margin-bottom: 24px;
 }
 
-/* ---- New for you: a small card above the dashboard ----
-   A head (bell, title, count, "Mark as seen"), then one row per item laid
-   out in columns - kind, title over what it belongs to, who and when - so
-   the rows line up instead of running on as one sentence. */
+/* ---- New for you: a card above the dashboard ----
+   A head (bell, title, count, "Mark as seen"), then one small card per item
+   side by side: the kind's icon in its colour on top, the title and what it
+   belongs to, who handed it over at the foot. */
 
 #workloadView .home-news {
     margin: 0 0 24px;
+    padding: 14px 16px 16px;
     background: var(--c-surface);
     border: 0;
     border-radius: var(--r-lg); corner-shape: var(--squircle-shape);
     box-shadow: var(--e-1);
-    overflow: hidden;
 }
 
 .home-news-head {
     display: flex;
     align-items: center;
     gap: 10px;
-    padding: 10px 12px 4px 16px;
+    margin-bottom: 12px;
 }
 
 .home-news-icon {
@@ -9066,133 +9066,143 @@ details.import-instructions p {
 }
 
 .home-news-list {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 10px;
     margin: 0;
     padding: 0;
     list-style: none;
 }
 
-.home-news-list li + li {
-    border-top: 1px solid var(--c-line-2);
-}
+.home-news-list li { display: flex; min-width: 0; }
 
-.home-news-row {
-    display: grid;
-    grid-template-columns: 92px minmax(0, 1fr) auto;
-    align-items: center;
-    gap: 12px;
-    width: 100%;
-    padding: 9px 16px;
-    border: 0;
-    background: none;
+/* One item: a pale wash of its kind's colour, its icon on top. */
+.home-news-card {
+    --wl-type: var(--type-todo);
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 3px;
+    min-width: 0;
+    padding: 12px 14px 12px;
+    border: 1px solid color-mix(in srgb, var(--wl-type) 14%, var(--c-line-2));
+    border-radius: var(--r-md); corner-shape: var(--squircle-shape);
+    background: color-mix(in srgb, var(--wl-type) 5%, var(--c-surface));
     color: var(--c-ink);
     font: inherit;
     text-align: left;
     cursor: pointer;
-    transition: background-color var(--dur-1) var(--ease);
+    transition: background-color var(--dur-1) var(--ease), border-color var(--dur-1) var(--ease), box-shadow var(--dur-1) var(--ease);
 }
 
-.home-news-row:hover {
-    background: var(--c-tint-3);
+.home-news-card[data-type="project"] { --wl-type: var(--type-project); }
+.home-news-card[data-type="contact"] { --wl-type: var(--type-contact); }
+.home-news-card[data-type="bookkeeping"] { --wl-type: var(--type-bookkeeping); }
+
+.home-news-card:hover {
+    border-color: color-mix(in srgb, var(--wl-type) 32%, var(--c-line-2));
+    background: color-mix(in srgb, var(--wl-type) 9%, var(--c-surface));
+    box-shadow: var(--e-1);
 }
 
-/* The kind: a dot in the colour it has everywhere on the home page, and
-   the word - no pill. */
-.home-news-type {
-    --wl-type: var(--type-todo);
-    justify-self: start;
-    display: inline-flex;
-    align-items: center;
-    gap: 7px;
-    color: var(--c-ink-3);
-    font: 500 var(--t-xs)/1.2 var(--font);
-    white-space: nowrap;
-}
-
-.home-news-type::before {
-    content: "";
-    width: 7px;
-    height: 7px;
-    border-radius: var(--r-full); corner-shape: round;
-    background: var(--wl-type);
-}
-
-.home-news-type[data-type="project"] { --wl-type: var(--type-project); }
-.home-news-type[data-type="contact"] { --wl-type: var(--type-contact); }
-.home-news-type[data-type="bookkeeping"] { --wl-type: var(--type-bookkeeping); }
-
-.home-news-main {
+.home-news-top {
     display: flex;
-    flex-direction: column;
-    min-width: 0;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 8px;
 }
 
-.home-news-title,
-.home-news-context {
-    overflow: hidden;
-    text-overflow: ellipsis;
+.home-news-kind {
+    width: 32px;
+    height: 32px;
+    flex-shrink: 0;
+    display: grid;
+    place-items: center;
+    border-radius: var(--r-sm); corner-shape: var(--squircle-shape);
+    background: color-mix(in srgb, var(--wl-type) 16%, var(--c-surface));
+    color: var(--wl-type);
+}
+
+.home-news-type {
+    color: color-mix(in srgb, var(--wl-type) 75%, var(--c-ink));
+    font: 600 var(--t-xs)/1.2 var(--font);
+}
+
+.home-news-when {
+    margin-left: auto;
+    color: var(--c-ink-4);
+    font-size: var(--t-xs);
     white-space: nowrap;
 }
 
 .home-news-title {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    overflow: hidden;
     font-size: var(--t-base);
     font-weight: 600;
     line-height: 1.35;
 }
 
-.home-news-row:hover .home-news-title {
-    text-decoration: underline;
-    text-underline-offset: 2px;
-}
-
-.home-news-context {
-    font-size: var(--t-sm);
-    color: var(--c-ink-3);
-}
-
-.home-news-meta {
-    font-size: var(--t-sm);
-    color: var(--c-ink-3);
+.home-news-context,
+.home-news-by {
+    overflow: hidden;
+    text-overflow: ellipsis;
     white-space: nowrap;
-}
-
-.home-news-foot {
-    display: flex;
-    align-items: center;
-    padding: 4px 8px;
-    border-top: 1px solid var(--c-line-2);
-}
-
-.home-news-rest {
-    padding: 0 8px;
     font-size: var(--t-sm);
     color: var(--c-ink-3);
 }
 
-.home-news-more,
+/* Who handed it over: at the card's foot, whatever the title's length. */
+.home-news-by {
+    margin-top: auto;
+    padding-top: 8px;
+    color: var(--c-ink-4);
+    font-size: var(--t-xs);
+}
+
+/* The rest: a quiet card of its own at the end of the row. */
+.home-news-more {
+    flex: 1;
+    display: grid;
+    place-items: center;
+    min-height: 100%;
+    padding: 12px;
+    border: 1px dashed var(--c-line-strong);
+    border-radius: var(--r-md); corner-shape: var(--squircle-shape);
+    background: transparent;
+    color: var(--c-ink-3);
+    font: 500 var(--t-sm)/1.3 var(--font);
+    cursor: pointer;
+    transition: background-color var(--dur-1) var(--ease), color var(--dur-1) var(--ease);
+}
+
+.home-news-more b { display: block; color: var(--c-ink); font-size: var(--t-lg); font-weight: 700; }
+.home-news-more:hover { background: var(--c-tint-3); color: var(--c-ink-2); }
+.home-news-more.is-static { cursor: default; }
+.home-news-more.is-static:hover { background: transparent; }
+
 .home-news-dismiss {
     height: 28px;
+    margin-left: auto;
     padding: 0 10px;
     border: 0;
     border-radius: var(--r-full); corner-shape: round;
     background: transparent;
+    color: var(--c-accent-2);
     font: 600 var(--t-sm)/1 var(--font);
     cursor: pointer;
     transition: background-color var(--dur-1) var(--ease);
 }
 
-.home-news-dismiss {
-    margin-left: auto;
-    color: var(--c-accent-2);
-}
-
-.home-news-more {
-    font-weight: 500;
-    color: var(--c-ink-3);
-}
-
-.home-news-more:hover,
 .home-news-dismiss:hover:not(:disabled) {
     background: var(--c-accent-soft);
+}
+
+@media (max-width: 1100px) {
+    .home-news-list { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 
 /* ---- The two columns ---- */
@@ -10020,20 +10030,8 @@ details.import-instructions p {
         padding-right: 16px;
     }
 
-    /* The kind and who/when move under the title. */
-    .home-news-row {
-        grid-template-columns: minmax(0, 1fr);
-        gap: 4px;
-        padding: 10px 14px;
-    }
-
-    .home-news-row .home-news-type {
-        order: -1;
-    }
-
-    .home-news-meta {
-        white-space: normal;
-    }
+    /* One card a line. */
+    .home-news-list { grid-template-columns: minmax(0, 1fr); }
 }
 
 /* --------------------------------------------------------------------------
