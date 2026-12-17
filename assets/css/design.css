@@ -16997,8 +16997,124 @@ button.scope-rail:hover { background: var(--c-tint-3); }
 @keyframes wnBar { 0% { transform: scaleX(0); opacity: 0; } 18%, 90% { transform: scaleX(1); opacity: 1; } 100% { transform: scaleX(1); opacity: 0; } }
 @keyframes wnToday { 0%, 30% { opacity: 0; } 40%, 90% { opacity: 1; } 100% { opacity: 0; } }
 
+/* ---- Net result per month: bars rise and hang from the zero line ---- */
+
+.wn-net {
+    width: 340px;
+    padding: 14px 16px 10px;
+    border-radius: var(--r-lg); corner-shape: var(--squircle-shape);
+    background: var(--c-surface);
+    box-shadow: var(--e-1);
+}
+
+.wn-net-plot {
+    position: relative;
+    display: grid;
+    grid-template-columns: repeat(6, 1fr);
+    height: 130px;
+    padding-bottom: 16px;
+}
+
+.wn-net-zero { position: absolute; left: 0; right: 0; top: 55%; height: 1px; background: var(--c-line-strong); }
+
+.wn-net-col { position: relative; }
+
+.wn-net-bar {
+    position: absolute;
+    left: calc(50% + 3px);
+    width: 16px;
+    height: calc(var(--h) * 0.55);
+    animation: wnNet 6s var(--ease) infinite;
+    animation-delay: calc(var(--i) * 0.15s);
+}
+
+.wn-net-bar.is-up { bottom: 45%; border-radius: 3px 3px 0 0; background: var(--c-success); transform-origin: bottom center; }
+.wn-net-bar.is-down { top: 55%; border-radius: 0 0 3px 3px; background: var(--c-danger); transform-origin: top center; }
+.wn-net-bar.is-prev { left: calc(50% - 10px); width: 7px; background: var(--ins-prev, #B9C0CC); }
+
+.wn-net-m {
+    position: absolute;
+    bottom: -16px;
+    left: 50%;
+    transform: translateX(-50%);
+    color: var(--c-ink-4);
+    font-size: 10px;
+    font-weight: 600;
+}
+
+@keyframes wnNet { 0% { transform: scaleY(0); opacity: 0; } 15%, 90% { transform: scaleY(1); opacity: 1; } 100% { transform: scaleY(1); opacity: 0; } }
+
+/* ---- The budget as one bar: a segment per payment ---- */
+
+.wn-budget {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    gap: 10px 12px;
+    width: 320px;
+    padding: 14px 16px 16px;
+    border-radius: var(--r-lg); corner-shape: var(--squircle-shape);
+    background: var(--c-surface);
+    box-shadow: var(--e-1);
+}
+
+.wn-budget-sum { color: var(--c-ink-2); font-size: var(--t-xs); font-weight: 600; font-variant-numeric: tabular-nums; }
+
+.wn-budget-bar {
+    grid-column: 1 / -1;
+    display: flex;
+    gap: 2px;
+    height: 20px;
+}
+
+.wn-seg {
+    flex: 0 0 var(--w);
+    display: grid;
+    place-items: center;
+    border-radius: 4px;
+    color: #fff;
+    font-size: 10px;
+    font-weight: 600;
+    transform-origin: left center;
+    animation: wnBar 6s var(--ease) infinite;
+    animation-delay: calc(var(--i) * 0.3s);
+}
+
+.wn-seg.is-paid { background: var(--c-success); }
+.wn-seg.is-billed { background: var(--c-accent); }
+.wn-seg.is-overdue { background: var(--c-danger); }
+.wn-seg.is-expected { background: var(--c-tint-3); color: var(--c-ink-3); }
+
+/* ---- Meeting log: lines arrive one after another ---- */
+
+.wn-log {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    width: 220px;
+    padding: 12px 14px 14px;
+    border-radius: var(--r-lg); corner-shape: var(--squircle-shape);
+    background: var(--c-surface);
+    box-shadow: var(--e-1);
+}
+
+.wn-log-head { display: flex; align-items: center; gap: 6px; color: var(--c-ink); font-size: var(--t-xs); font-weight: 700; }
+.wn-log-mark { width: 10px; height: 10px; border-radius: 3px; background: var(--c-claude, #D97757); }
+
+.wn-log-proj,
+.wn-log-line {
+    opacity: 0;
+    animation: wnLog 6s var(--ease) infinite;
+    animation-delay: calc(var(--i) * 0.45s);
+}
+
+.wn-log-proj { margin-top: 4px; color: var(--c-accent); font-size: var(--t-xs); font-weight: 600; }
+.wn-log-line { padding-left: 10px; border-left: 2px solid var(--c-line-2); color: var(--c-ink-2); font-size: 11px; }
+
+@keyframes wnLog { 0% { opacity: 0; transform: translateY(4px); } 10%, 90% { opacity: 1; transform: none; } 100% { opacity: 0; } }
+
 /* Without motion: each page as its animation ends. */
 @media (prefers-reduced-motion: reduce) {
+    .whats-new :is(.wn-net-bar, .wn-seg, .wn-log-proj, .wn-log-line) { animation: none; opacity: 1; }
     .whats-new :is(.wn-state, .wn-card, .wn-guest-text, .wn-answer, .wn-mail, .wn-bar, .wn-today) { animation: none; }
     .wn-b, .wn-answer, .wn-today { opacity: 1; }
     .wn-guest-text { max-width: 130px; }
