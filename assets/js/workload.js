@@ -574,8 +574,7 @@
                 <li>
                     <button type="button" class="home-news-card" data-type="${type}" data-workload-open="${type}" data-id="${item.id}">
                         <span class="home-news-top">
-                            <span class="home-news-kind" aria-hidden="true">${NEWS_ICONS[type]}</span>
-                            <span class="home-news-type">${NEWS_LABELS[type]}</span>
+                            <span class="home-news-kind" title="${NEWS_LABELS[type]}">${NEWS_ICONS[type]}<span class="sr-only">${NEWS_LABELS[type]}</span></span>
                             ${when ? `<span class="home-news-when">${escapeHtml(when)}</span>` : ''}
                         </span>
                         <span class="home-news-title">${escapeHtml(item.title)}</span>
@@ -596,12 +595,15 @@
             more = `<li><span class="home-news-more is-static"><b>+${hidden}</b> more</span></li>`;
         }
 
+        // Built like the Bookkeeping band below it: the small cards' head, the items as cards side by side.
         return `
-            <section class="home-news" aria-labelledby="homeNewsHeading">
-                <div class="home-news-head">
-                    <span class="home-news-icon" aria-hidden="true">${ICON_NEW}</span>
-                    <h2 class="home-news-heading" id="homeNewsHeading">New for you</h2>
-                    <span class="home-news-count" title="Assigned to you since you last looked">${news.total}</span>
+            <section class="home-card home-mini home-news" aria-labelledby="homeNewsHeading">
+                <div class="home-card-head">
+                    <h2 class="home-card-title" id="homeNewsHeading">
+                        <span class="home-mini-icon" aria-hidden="true">${ICON_NEW}</span>
+                        New for you
+                        <span class="home-news-count" title="Assigned to you since you last looked">${news.total}</span>
+                    </h2>
                     <button type="button" class="home-news-dismiss" data-workload-news-seen>Mark as seen</button>
                 </div>
                 <ul class="home-news-list">${cards}${more}</ul>
@@ -893,10 +895,10 @@
 
     // "New for you": each kind's icon, as the sidebar draws to-dos and projects.
     const NEWS_ICONS = {
-        todo: '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="3.5" width="17" height="17" rx="4"/><path d="m8.5 12 2.5 2.5 4.5-5"/></svg>',
-        project: '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="7" width="18" height="13" rx="2.5"/><path d="M8.5 7V5.5a2 2 0 0 1 2-2h3a2 2 0 0 1 2 2V7"/><path d="M3 12.5h18"/></svg>',
-        contact: '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="3.5"/><path d="M5 20c0-3.9 3.1-6.5 7-6.5s7 2.6 7 6.5"/></svg>',
-        bookkeeping: '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3.5h12a1 1 0 0 1 1 1V21l-2.5-1.6L14 21l-2-1.6L10 21l-2.5-1.6L5 21V4.5a1 1 0 0 1 1-1z"/><path d="M9 8.5h6M9 12.5h6"/></svg>'
+        todo: '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="3.5" width="17" height="17" rx="4"/><path d="m8.5 12 2.5 2.5 4.5-5"/></svg>',
+        project: '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="7" width="18" height="13" rx="2.5"/><path d="M8.5 7V5.5a2 2 0 0 1 2-2h3a2 2 0 0 1 2 2V7"/><path d="M3 12.5h18"/></svg>',
+        contact: '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="3.5"/><path d="M5 20c0-3.9 3.1-6.5 7-6.5s7 2.6 7 6.5"/></svg>',
+        bookkeeping: '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3.5h12a1 1 0 0 1 1 1V21l-2.5-1.6L14 21l-2-1.6L10 21l-2.5-1.6L5 21V4.5a1 1 0 0 1 1-1z"/><path d="M9 8.5h6M9 12.5h6"/></svg>'
     };
 
     // The small cards' icons: one per kind of thing.

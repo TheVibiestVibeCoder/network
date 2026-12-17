@@ -9009,48 +9009,23 @@ details.import-instructions p {
     margin-bottom: 24px;
 }
 
-/* ---- New for you: a card above the dashboard ----
-   A head (bell, title, count, "Mark as seen"), then one small card per item
-   side by side: the kind's icon in its colour on top, the title and what it
-   belongs to, who handed it over at the foot. */
+/* ---- New for you: above the dashboard (workload.js newsBox) ----
+   Built like the Bookkeeping band (.home-bk): a small card's head - the
+   bell, the title, the count, "Mark as seen" - then the items as small
+   cards side by side, each with its kind's icon in its colour on top. */
 
-#workloadView .home-news {
-    margin: 0 0 24px;
-    padding: 14px 16px 16px;
-    background: var(--c-surface);
-    border: 0;
-    border-radius: var(--r-lg); corner-shape: var(--squircle-shape);
-    box-shadow: var(--e-1);
+#workloadView .home-mini.home-news {
+    --wl-type: var(--c-accent);
+    margin: 0 0 20px;
 }
 
-.home-news-head {
-    display: flex;
+#workloadView .home-mini.home-news .home-card-head {
     align-items: center;
-    gap: 10px;
-    margin-bottom: 12px;
+    padding: 18px 22px 14px;
 }
 
-.home-news-icon {
-    width: 26px;
-    height: 26px;
-    flex-shrink: 0;
-    display: grid;
-    place-items: center;
-    border-radius: var(--r-full); corner-shape: round;
-    background: var(--c-accent-soft);
-    color: var(--c-accent);
-}
-
-.home-news-icon svg {
-    width: 13px;
-    height: 13px;
-}
-
-.home-news-heading {
-    margin: 0;
-    font-size: var(--t-md);
-    font-weight: 600;
-    color: var(--c-ink);
+#workloadView .home-mini.home-news .home-card-title {
+    font-size: var(--t-lg);
 }
 
 .home-news-count {
@@ -9070,30 +9045,30 @@ details.import-instructions p {
     grid-template-columns: repeat(4, minmax(0, 1fr));
     gap: 10px;
     margin: 0;
-    padding: 0;
+    padding: 0 22px 20px;
     list-style: none;
 }
 
 .home-news-list li { display: flex; min-width: 0; }
 
-/* One item: a pale wash of its kind's colour, its icon on top. */
+/* One item, as a Bookkeeping entry: white, a hairline, grey on hover. */
 .home-news-card {
     --wl-type: var(--type-todo);
     flex: 1;
     display: flex;
     flex-direction: column;
     align-items: stretch;
-    gap: 3px;
+    gap: 2px;
     min-width: 0;
-    padding: 12px 14px 12px;
-    border: 1px solid color-mix(in srgb, var(--wl-type) 14%, var(--c-line-2));
+    padding: 12px 14px;
+    border: 1px solid var(--c-line);
     border-radius: var(--r-md); corner-shape: var(--squircle-shape);
-    background: color-mix(in srgb, var(--wl-type) 5%, var(--c-surface));
+    background: var(--c-surface);
     color: var(--c-ink);
     font: inherit;
     text-align: left;
     cursor: pointer;
-    transition: background-color var(--dur-1) var(--ease), border-color var(--dur-1) var(--ease), box-shadow var(--dur-1) var(--ease);
+    transition: border-color var(--dur-1) var(--ease), background-color var(--dur-1) var(--ease);
 }
 
 .home-news-card[data-type="project"] { --wl-type: var(--type-project); }
@@ -9101,9 +9076,8 @@ details.import-instructions p {
 .home-news-card[data-type="bookkeeping"] { --wl-type: var(--type-bookkeeping); }
 
 .home-news-card:hover {
-    border-color: color-mix(in srgb, var(--wl-type) 32%, var(--c-line-2));
-    background: color-mix(in srgb, var(--wl-type) 9%, var(--c-surface));
-    box-shadow: var(--e-1);
+    border-color: var(--c-line-strong);
+    background: var(--c-tint-3);
 }
 
 .home-news-top {
@@ -9113,20 +9087,16 @@ details.import-instructions p {
     margin-bottom: 8px;
 }
 
+/* The kind's icon, its name in the tooltip: as the small cards' heads draw theirs. */
 .home-news-kind {
-    width: 32px;
-    height: 32px;
+    width: 22px;
+    height: 22px;
     flex-shrink: 0;
     display: grid;
     place-items: center;
     border-radius: var(--r-sm); corner-shape: var(--squircle-shape);
-    background: color-mix(in srgb, var(--wl-type) 16%, var(--c-surface));
+    background: color-mix(in srgb, var(--wl-type) 14%, var(--c-surface));
     color: var(--wl-type);
-}
-
-.home-news-type {
-    color: color-mix(in srgb, var(--wl-type) 75%, var(--c-ink));
-    font: 600 var(--t-xs)/1.2 var(--font);
 }
 
 .home-news-when {
@@ -9141,7 +9111,7 @@ details.import-instructions p {
     -webkit-box-orient: vertical;
     -webkit-line-clamp: 2;
     overflow: hidden;
-    font-size: var(--t-base);
+    font-size: var(--t-sm);
     font-weight: 600;
     line-height: 1.35;
 }
@@ -9151,42 +9121,40 @@ details.import-instructions p {
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
-    font-size: var(--t-sm);
+    font-size: var(--t-xs);
     color: var(--c-ink-3);
 }
 
-/* Who handed it over: at the card's foot, whatever the title's length. */
+/* Who handed it over: at the foot, whatever the title's length. */
 .home-news-by {
     margin-top: auto;
-    padding-top: 8px;
+    padding-top: 6px;
     color: var(--c-ink-4);
-    font-size: var(--t-xs);
 }
 
-/* The rest: a quiet card of its own at the end of the row. */
+/* The rest: one more card at the end of the row. */
 .home-news-more {
     flex: 1;
     display: grid;
     place-items: center;
-    min-height: 100%;
+    align-content: center;
     padding: 12px;
-    border: 1px dashed var(--c-line-strong);
+    border: 1px solid var(--c-line);
     border-radius: var(--r-md); corner-shape: var(--squircle-shape);
-    background: transparent;
+    background: var(--c-surface);
     color: var(--c-ink-3);
     font: 500 var(--t-sm)/1.3 var(--font);
     cursor: pointer;
-    transition: background-color var(--dur-1) var(--ease), color var(--dur-1) var(--ease);
+    transition: border-color var(--dur-1) var(--ease), background-color var(--dur-1) var(--ease);
 }
 
-.home-news-more b { display: block; color: var(--c-ink); font-size: var(--t-lg); font-weight: 700; }
-.home-news-more:hover { background: var(--c-tint-3); color: var(--c-ink-2); }
+.home-news-more b { display: block; color: var(--c-ink); font-size: var(--t-md); font-weight: 600; }
+.home-news-more:hover { border-color: var(--c-line-strong); background: var(--c-tint-3); }
 .home-news-more.is-static { cursor: default; }
-.home-news-more.is-static:hover { background: transparent; }
+.home-news-more.is-static:hover { border-color: var(--c-line); background: var(--c-surface); }
 
 .home-news-dismiss {
     height: 28px;
-    margin-left: auto;
     padding: 0 10px;
     border: 0;
     border-radius: var(--r-full); corner-shape: round;
