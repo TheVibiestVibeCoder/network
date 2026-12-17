@@ -421,7 +421,10 @@
         const stage = HD.stageOf(project);
         const open = HD.projectOpenTodos(project, todos);
         // The stage is the bar's colour; in words only for screen readers.
-        const context = escapeHtml(project.company || '');
+        // Under the name its product, as on the Projects screen - not the customer.
+        const context = project.product
+            ? `<span class="title-tag" data-product="${escapeHtml(project.product)}">${escapeHtml(project.product)}</span>`
+            : '';
 
         return `
             <li>

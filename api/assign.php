@@ -330,7 +330,7 @@ function handleWorkload(string $who): void
         $db,
         // open_todos counts every open to-do on the project, whoever it is
         // assigned to: the home page shows how much is left on it.
-        "SELECT id, name, company, stage, entity, start_date, estimated_completion,
+        "SELECT id, name, company, product, stage, entity, start_date, estimated_completion,
                 success_chance, assigned_to, assigned_to_name, review_status,
                 (SELECT COUNT(*) FROM todos ot
                  WHERE ot.project_id = projects.id AND ot.parent_todo_id IS NULL

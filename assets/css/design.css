@@ -9608,6 +9608,9 @@ details.import-instructions p {
     color: var(--c-ink-3);
 }
 
+/* A project's product under its name, as on the Projects screen. */
+.home-row-context .title-tag { margin-left: 0; }
+
 /* A to-do: the circle ticks it off, the rest of the row opens it. */
 .home-todo {
     display: flex;
