@@ -140,14 +140,20 @@
         return new Date(today.getFullYear(), today.getMonth() + 1, 0);
     }
 
-    /** The Friday of a calendar week ("KW 46"): this year's, or next year's if past. */
+    /**
+     * The Friday of a calendar week ("KW 46"): the next one still to come.
+     * From last year's weeks on, since early January can still be last
+     * year's week 53; a year without a week 53 is skipped for it.
+     */
     function calendarWeekFriday(week) {
         if (week < 1 || week > 53) return null;
         const today = startOfToday();
-        for (const year of [today.getFullYear(), today.getFullYear() + 1]) {
+        for (const year of [today.getFullYear() - 1, today.getFullYear(), today.getFullYear() + 1]) {
             // Week 1 is the week with 4 January in it.
             const jan4 = new Date(year, 0, 4);
             const monday = addDays(jan4, -((jan4.getDay() + 6) % 7));
+            // A week belongs to the year its Thursday is in.
+            if (addDays(monday, (week - 1) * 7 + 3).getFullYear() !== year) continue;
             const friday = addDays(monday, (week - 1) * 7 + 4);
             if (friday >= today) return friday;
         }

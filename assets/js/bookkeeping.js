@@ -3323,7 +3323,7 @@
             && (pdf.invoice.kind === 'invoice' || pdf.invoice.kind === 'credit_note') && pdf.invoice.invoice_number);
 
         const open = state.pool.filter(pdf => ours(pdf) && inPeriod(pdf.invoice.invoice_date))
-            .sort((a, b) => String(a.invoice.invoice_number).localeCompare(String(b.invoice.invoice_number)));
+            .sort(byInvoiceNumber);
         const fresh = withPdf.filter(r => !r.pdf.exported_at);
         const again = withPdf.filter(r => r.pdf.exported_at);
 
@@ -3402,6 +3402,21 @@
      * date, due, customer, contact, subject, net, VAT, gross, paid on (the
      * bank row's day). Semicolons and decimal commas, as Excel here reads them.
      */
+    /**
+     * Our invoices in their order: by year, then number - "0016/2026"
+     * before "0001/2027", which as text would come first.
+     */
+    function byInvoiceNumber(a, b) {
+        const IL = window.InvoiceList;
+        const na = String(a.invoice.invoice_number);
+        const nb = String(b.invoice.invoice_number);
+        const pa = IL ? IL.parseNumber(na) : null;
+        const pb = IL ? IL.parseNumber(nb) : null;
+        if (pa && pb && (pa.year !== pb.year || pa.seq !== pb.seq)) return pa.year - pb.year || pa.seq - pb.seq;
+        if (!pa !== !pb) return pa ? -1 : 1;
+        return na.localeCompare(nb);
+    }
+
     function invoiceListCsv(pdfs, ownWord) {
         const paidOn = new Map(state.rows.filter(r => r.pdf).map(r => [r.pdf.id, r.row_date]));
         const cell = v => {
@@ -3411,7 +3426,7 @@
         const num = n => (n === null || n === undefined || n === '' ? '' : Number(n).toFixed(2).replace('.', ','));
         const day = iso => (iso ? `${iso.slice(8, 10)}.${iso.slice(5, 7)}.${iso.slice(0, 4)}` : '');
         const lines = [['Rechnungsnummer', 'Rechnungsdatum', 'Fälligkeit', 'Kunde', 'Kontakt', 'Betreff', 'Netto', 'USt', 'Brutto', 'Bezahlt am']];
-        pdfs.slice().sort((a, b) => String(a.invoice.invoice_number).localeCompare(String(b.invoice.invoice_number))).forEach(pdf => {
+        pdfs.slice().sort(byInvoiceNumber).forEach(pdf => {
             const i = pdf.invoice;
             const sign = i.kind === 'credit_note' ? -1 : 1;
             lines.push([i.invoice_number, day(i.invoice_date), day(i.due_date), i.recipient_legal_name || i.recipient, i.contact,
