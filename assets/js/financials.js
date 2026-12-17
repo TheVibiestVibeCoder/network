@@ -2519,11 +2519,41 @@
             if (window.CRMCompany) state.companies = window.CRMCompany.cached();
             return buildInvoices();
         }
+        return (await cached()).items;
+    }
+
+    /** What is read here when the page is not loaded: once a minute. */
+    async function cached() {
         if (!companyCache || Date.now() - companyCache.at > 60000) {
             const [projects, overview, tx, companies] = await fetchAll(false);
-            companyCache = { at: Date.now(), items: buildInvoices({ overview, tx, companies, projects }) };
+            companyCache = cacheOf({ overview, tx, companies, projects }, buildInvoices({ overview, tx, companies, projects }));
         }
-        return companyCache.items;
+        return companyCache;
+    }
+
+    function cacheOf(ctx, items) {
+        const settings = (ctx.overview && ctx.overview.settings) || {};
+        return {
+            at: Date.now(),
+            items,
+            // The bank rows with the VAT quarter each pays marked, as compute() keeps them.
+            rows: CF.markVatPayments((ctx.tx && ctx.tx.rows) || [], settings.vat_links),
+            rowsError: (ctx.tx && ctx.tx.error) || null
+        };
+    }
+
+    /**
+     * Bookkeeping's rows as this page counts them (VAT payments marked), for
+     * Insights' result per month. Throws when Bookkeeping could not be read.
+     */
+    async function bankRows() {
+        if (state.loaded) {
+            if (state.tx.error) throw new Error(state.tx.error);
+            return state.txRows;
+        }
+        const c = await cached();
+        if (c.rowsError) throw new Error(c.rowsError);
+        return c.rows;
     }
 
     /**
@@ -2536,7 +2566,7 @@
         const [projects, overview, tx, companies] = await fetchAll(false);
         if (tx && tx.error) throw new Error(tx.error);
         const items = buildInvoices({ overview, tx, companies, projects });
-        companyCache = { at: Date.now(), items };
+        companyCache = cacheOf({ overview, tx, companies, projects }, items);
         return { items, projects };
     }
 
@@ -2572,7 +2602,8 @@
         renderInvoices();
     });
 
-    // items: every invoice with its company and project, for the Insights tab.
-    window.CompanyInvoices = { forCompany: invoicesForCompany, all: invoicesByCompany, items: allInvoices, fresh: freshInvoices };
+    // items: every invoice with its company and project, for the Insights tab;
+    // bankRows: Bookkeeping's rows, for its result per month.
+    window.CompanyInvoices = { forCompany: invoicesForCompany, all: invoicesByCompany, items: allInvoices, fresh: freshInvoices, bankRows };
     window.Financials = { load };
 })();

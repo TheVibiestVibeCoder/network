@@ -323,6 +323,90 @@
         return card('ins-span-4', head('Revenue per quarter'), body);
     }
 
+    /** "+1,2k €" / "−300 €": a result with its sign. */
+    const signedMoney = v => (Math.round(v) > 0 ? '+' : '') + money(v);
+    const toneOf = v => (Math.round(v) > 0 ? 'is-good' : Math.round(v) < 0 ? 'is-bad' : '');
+
+    /**
+     * The result of each month, from Bookkeeping: a profit rises green from
+     * the zero line, a loss hangs red below it, the same month a year before
+     * pale beside it. The month still running is lighter. A click lists the
+     * month's payments in and out.
+     */
+    function netCard(nr) {
+        const p = state.parts.period;
+        const title = 'Net result per month';
+        if (nr.unavailable) return card('ins-span-12', head(title), empty('Bookkeeping could not be read.'));
+        if (nr.total === null) return card('ins-span-12', head(title), empty('No bank entries in this period.'));
+        const n = nr.months.length;
+        const values = [];
+        nr.months.forEach(m => {
+            if (m.result !== null) values.push(m.result);
+            if (m.prev) values.push(m.prev.result);
+        });
+        const up = Math.max.apply(null, values.concat([0]));
+        const down = -Math.min.apply(null, values.concat([0]));
+        const step = scale(Math.max(up, down, 1), 4).ticks[1];
+        // Room beyond the tallest bar for its figure, above and below.
+        const top = up > 0 ? Math.ceil(up * 1.12 / step) * step : 0;
+        const bottom = down > 0 ? Math.ceil(down * 1.2 / step) * step : 0;
+        const span = Math.max(top + bottom, 1);
+        const zero = bottom / span;
+        const ticks = [];
+        for (let v = -bottom; v <= top + step * 0.001; v += step) ticks.push(Math.round(v));
+        const gridLines = ticks.map(v => {
+            const t = P((top - v) / span);
+            return `<span class="ins-gl${v === 0 ? ' is-base' : ''}" style="top:${t}"></span><span class="ins-yl" style="top:${t}">${esc(v === 0 ? '0' : signedMoney(v))}</span>`;
+        }).join('');
+        const bar = (v, left, cls) => (v >= 0
+            ? `<span class="ins-nr-bar is-up${cls}" style="left:${left};bottom:${P(zero)};height:${P(v / span)}"></span>`
+            : `<span class="ins-nr-bar is-down${cls}" style="left:${left};top:${P(1 - zero)};height:${P(-v / span)}"></span>`);
+        const prevName = p.kind === 'year' ? String(p.year - 1) : 'Before';
+        const hasPrev = nr.months.some(m => m.prev);
+        const every = n > 12 ? Math.ceil(n / 12) : 1;
+        const cols = nr.months.map((m, i) => {
+            const mid = (i + 0.5) / n;
+            const parts = [];
+            if (m.prev) parts.push(bar(m.prev.result, `calc(${P(mid)} - 7px)`, ' is-prev'));
+            if (m.result !== null) {
+                parts.push(bar(m.result, m.prev ? `calc(${P(mid)} + 5px)` : P(mid), m.partial ? ' is-part' : ''));
+                const at = m.result >= 0 ? `bottom:${P(zero + m.result / span)}` : `top:${P(1 - zero - m.result / span)}`;
+                if (n <= 12) parts.push(`<span class="ins-nr-v ${m.result >= 0 ? 'is-up' : 'is-down'}" style="left:${m.prev ? `calc(${P(mid)} + 5px)` : P(mid)};${at}">${esc(signedMoney(m.result))}</span>`);
+            }
+            if (!parts.length) return '';
+            const tip = monthName(m.month) + (m.partial ? ' so far' : '') + ': ' + (m.result !== null ? signedMoney(m.result) : 'no entries')
+                + (m.prev ? ' (' + monthName(m.prev.month) + ': ' + signedMoney(m.prev.result) + ')' : '')
+                + (m.open ? ', ' + plural(m.open, 'entry', 'entries') + ' without invoice' : '');
+            const rows = m.result !== null ? IC.bankMonth(state.data, m.month) : null;
+            const drill = rows ? act({
+                title: monthName(m.month),
+                when: 'Result ' + signedMoney(m.result) + (m.open ? ', ' + plural(m.open, 'entry', 'entries') + ' without invoice' : ''),
+                sections: [
+                    { label: 'In', list: rows.income, noun: ['payment', 'payments'] },
+                    { label: 'Out', list: rows.costs, noun: ['payment', 'payments'] }
+                ]
+            }) : '';
+            return `<span class="ins-nr-col" style="left:${P(i / n)};width:${P(1 / n)}" title="${esc(tip)}"${drill}></span>${parts.join('')}`;
+        }).join('');
+        const labels = nr.months.map((m, i) => ({ left: P((i + 0.5) / n), label: n > 12 ? monthLabel(m.month) + ' ' + m.month.slice(2, 4) : monthLabel(m.month) }))
+            .filter((x, i) => i % every === 0);
+        const totalName = p.kind === 'year' ? (p.running ? p.year + ' so far' : String(p.year)) : (p.kind === '12m' ? '12 months' : 'All');
+        const sub = `<b class="ins-nr-total ${toneOf(nr.total)}">${esc(signedMoney(nr.total))}</b> ${esc(totalName)}`
+            + (nr.prevTotal !== null ? ' ' + trend(nr.total, nr.prevTotal, signedMoney, false, p.kind === 'year' && p.running ? (p.year - 1) + ' to the same day' : null) : '');
+        const keys = [[sw('var(--c-success)'), 'Profit'], [sw('var(--c-danger)'), 'Loss']];
+        if (hasPrev) keys.push([sw('var(--ins-prev)'), prevName]);
+        const body = `
+            <div class="ins-chart">
+                <div class="ins-plot" style="height:220px" role="group" aria-label="${esc(title + ': ' + signedMoney(nr.total) + ' ' + totalName)}">
+                    ${gridLines}
+                    ${cols}
+                    ${xLabels(labels)}
+                </div>
+            </div>`;
+        return card('ins-span-12', head(title, { html: sub }, legend(keys)), body,
+            nr.open ? esc(plural(nr.open, 'bank entry', 'bank entries') + ' still without invoice: ' + (nr.open === 1 ? 'its' : 'their') + ' VAT, and so the result, is not final.') : '');
+    }
+
     function mixRow(label, mix, within) {
         // The segments share the bar by their share (flex-grow); a small one
         // keeps a narrow stripe of its own instead of a sliver (design.css).
@@ -384,6 +468,7 @@
             ${overviewKpis(parts.kpis)}
             ${revenueCard(parts.cumulative)}
             ${quartersCard(parts.quarters)}
+            ${netCard(parts.netResult)}
             ${productCard(parts.byProduct, parts.mix)}`;
     }
 
@@ -998,11 +1083,14 @@
         state.loading = true;
         if (!state.data) skeleton();
         try {
-            let [projects, extra, companies, invoices] = await Promise.all([
+            const CI = window.CompanyInvoices;
+            let [projects, extra, companies, invoices, bank] = await Promise.all([
                 getJson('api/projects.php?' + new URLSearchParams({ search: '', sort: 'name', order: 'ASC' })).then(r => r.data || []),
                 getJson('api/insights.php?action=data').then(r => r.data),
                 window.CRMCompany ? window.CRMCompany.list(true).catch(() => []) : Promise.resolve([]),
-                window.CompanyInvoices && window.CompanyInvoices.items ? window.CompanyInvoices.items().catch(() => []) : Promise.resolve([])
+                CI && CI.items ? CI.items().catch(() => []) : Promise.resolve([]),
+                // Bookkeeping's rows for the result per month; null when they cannot be read.
+                CI && CI.bankRows ? CI.bankRows().catch(() => null) : Promise.resolve(null)
             ]);
             // One organisation's figures, as the invoices are: with both in
             // view, the one picked in the head (CRMScope.money) - its projects,
@@ -1023,6 +1111,7 @@
                 invoices, projects, history: extra.history || [], archived: extra.archived || [],
                 companies: (companies || []).map(c => ({ id: Number(c.id), name: c.name, sector: c.sector || null })),
                 products: products.map(p => ({ name: p.name, color: p.color })),
+                bank,
                 today: iso
             });
             if (!state.period) state.period = 'year:' + iso.slice(0, 4);

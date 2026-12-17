@@ -4,7 +4,7 @@
  * No framework and no build step. In a terminal on macOS, with the
  * JavaScriptCore shell:
  *   /System/Library/Frameworks/JavaScriptCore.framework/Versions/A/Helpers/jsc \
- *       assets/js/insights-calc.js tests/insights-calc.test.js
+ *       assets/js/cashflow.js assets/js/insights-calc.js tests/insights-calc.test.js
  *
  * Today is fixed at 23 November 2026.
  */
@@ -336,6 +336,40 @@
             eq(inSector.total, IC.drill(data, { what: 'invoices', range: y26, sector: aSector }).total, 'a sector\'s customers add up to its invoices');
             eq(inSector.items.length > 0, true, 'a sector has customers');
         }
+    });
+
+    test('net result per month: Bookkeeping without VAT, the same month a year before', () => {
+        if (!root.Cashflow) throw new Error('load assets/js/cashflow.js before this file');
+        const bank = [
+            { date: '2026-01-10', amount: 1200, vat: -200, party: 'Alpha GmbH' },     // 1000 net in
+            { date: '2026-01-20', amount: -600, vat: 100, party: 'Rent' },            // 500 net out
+            { date: '2026-02-05', amount: -300, vat: 0, party: 'Software', open: true },
+            { date: '2026-02-15', amount: -900, vat: 0, party: 'Tax office', vatQuarter: '2025-Q4' }, // neither
+            { date: '2026-03-03', amount: 50, vat: 0, party: 'Left out', excluded: true },
+            { date: '2026-11-20', amount: 400, vat: 0, party: 'Beta' },
+            { date: '2026-11-24', amount: 100, vat: 0, party: 'After today' },
+            { date: '2025-01-15', amount: 700, vat: 0, party: 'Alpha GmbH' },
+            { date: '2025-11-23', amount: -50, vat: 0, party: 'On the same day' },
+            { date: '2025-11-28', amount: -80, vat: 0, party: 'After the same day' }
+        ];
+        const data = IC.prepare({ invoices: [], projects: [], history: [], archived: [], companies: [], products: PRODUCTS, bank, today: TODAY });
+        const nr = IC.netResult(data, IC.period('year:2026', TODAY, data.first));
+        eq(nr.months.length, 12, 'every month of the year has a slot');
+        eq(nr.months.map(m => m.result), [500, -300, null, null, null, null, null, null, null, null, 400, null], 'results; no rows, no figure');
+        eq([nr.months[0].income, nr.months[0].costs], [1000, 500], 'without the VAT');
+        eq(nr.months[1].open, 1, 'an entry without its invoice');
+        eq(nr.months[10].partial, true, 'the running month');
+        eq(nr.months[0].prev, { month: '2025-01', result: 700, income: 700, costs: 0 }, 'the same month a year before');
+        eq(nr.months[10].prev.result, -130, 'a year before: the whole month');
+        eq([nr.total, nr.prevTotal, nr.open], [600, 650, 1], 'so far, and a year before to the same day');
+        eq(IC.bankMonth(data, '2026-01'), { income: [{ name: 'Alpha GmbH', net: 1000, date: '2026-01-10' }], costs: [{ name: 'Rent', net: 500, date: '2026-01-20' }] }, 'a month\'s payments');
+        eq(IC.bankMonth(data, '2026-02').costs.map(x => x.name), ['Software'], 'the tax office left out');
+        const all = IC.netResult(data, IC.period('all', TODAY, data.first));
+        eq([all.prevTotal, all.months.every(m => m.prev === null)], [null, true], 'all: nothing to compare with');
+        const none = IC.prepare({ invoices: [], projects: [], history: [], archived: [], companies: [], products: PRODUCTS, today: TODAY });
+        eq(IC.netResult(none, IC.period('12m', TODAY, none.first)).unavailable, true, 'Bookkeeping not read');
+        const empty = IC.prepare({ invoices: [], projects: [], history: [], archived: [], companies: [], products: PRODUCTS, bank: [], today: TODAY });
+        eq(IC.netResult(empty, IC.period('year:2026', TODAY, empty.first)).total, null, 'no bank entries');
     });
 
     // ------------------------------------------------------------------

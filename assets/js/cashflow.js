@@ -278,29 +278,53 @@
 
     function monthsBetween(transactions, now, today, from, to) {
         const rows = (transactions || []).filter(t => !t.excluded);
-        const net = t => t.amount + (number(t.vat) || 0);
         const out = [];
         for (let o = from; o <= to; o++) {
             const c = RF.calendarMonth(o, now);
             const prefix = c.year + '-' + String(c.month + 1).padStart(2, '0');
-            const inMonth = rows.filter(t => t.date.slice(0, 7) === prefix);
-            // VAT paid to or back from the tax office is neither.
-            const flows = inMonth.filter(t => !t.vatQuarter);
-            const income = sum(flows.filter(t => t.amount > 0), net);
-            const costs = -sum(flows.filter(t => t.amount < 0), net);
+            const f = monthFigures(rows, prefix);
             const end = lastDayOf(o, now);
             out.push({
                 offset: o,
                 label: RF.monthName(o, now),
-                income: round2(income),
-                costs: round2(costs),
-                result: round2(income - costs),
-                open: inMonth.filter(t => t.open).length,
-                rows: inMonth.length,
+                income: f.income,
+                costs: f.costs,
+                result: f.result,
+                open: f.open,
+                rows: f.rows,
                 closing: today && o < 0 ? round2(today.amount - sum(rows.filter(t => t.date > end), t => t.amount)) : null
             });
         }
         return out;
+    }
+
+    /**
+     * One calendar month ('YYYY-MM') of Bookkeeping as profit or loss, the
+     * way yearMonths counts it: without the VAT in the rows, and without the
+     * VAT paid to or back from the tax office. rows: not excluded.
+     */
+    function monthFigures(rows, prefix) {
+        const net = t => t.amount + (number(t.vat) || 0);
+        const inMonth = rows.filter(t => String(t.date).slice(0, 7) === prefix);
+        const flows = inMonth.filter(t => !t.vatQuarter);
+        const income = sum(flows.filter(t => t.amount > 0), net);
+        const costs = -sum(flows.filter(t => t.amount < 0), net);
+        return {
+            income: round2(income),
+            costs: round2(costs),
+            result: round2(income - costs),
+            open: inMonth.filter(t => t.open).length,
+            rows: inMonth.length
+        };
+    }
+
+    /**
+     * Any calendar months ('YYYY-MM', e.g. for Insights) as monthFigures
+     * counts them: -> [{ month, income, costs, result, open, rows }].
+     */
+    function monthResults(transactions, months) {
+        const rows = (transactions || []).filter(t => !t.excluded && t.date);
+        return (months || []).map(m => Object.assign({ month: m }, monthFigures(rows, m)));
     }
 
     /**
@@ -882,7 +906,7 @@
         HORIZONS, DEFAULT_HORIZON, PAST_MONTHS, DEFAULT_SETTINGS,
         cleanSettings, incomeItems, costOccurrences, monthlyFixed,
         anchorOf, balanceToday, pastMonths, lastDayOf,
-        yearMonths, lastYearMonths, yearResult, recurringSuggestions,
+        yearMonths, lastYearMonths, monthResults, yearResult, recurringSuggestions,
         quarterOf, quarterLabel, shiftQuarter, vatDue, vatLinks, markVatPayments, vatFrom, vatQuarters, vatCandidates, vatSuggestion,
         daysBetween, debtInterest, debtSummary,
         plan

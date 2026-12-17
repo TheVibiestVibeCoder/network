@@ -324,6 +324,8 @@
             companies,
             companyById,
             products: input.products || [],
+            // Bookkeeping's rows (null: not read); only for the result per month.
+            bank: Array.isArray(input.bank) ? input.bank.filter(t => t && t.date && !t.excluded) : null,
             first: firsts[0] || today,
             unclear: deals.filter(d => d.outcome === 'unclear').length
         };
@@ -443,6 +445,74 @@
             prev = line(months, { start: p.prev.start, end: p.kind === 'year' ? months[months.length - 1] + '-31' : p.prev.end });
         }
         return { months: p.months, cur, prev };
+    }
+
+    /**
+     * The result of each month from Bookkeeping, counted as on Financials
+     * (Cashflow.monthResults): what came in less what went out, both without
+     * the VAT in them; VAT paid to or back from the tax office is neither.
+     * Every month of the period has a slot; one after today, or without a
+     * single bank row (Bookkeeping does not reach back that far), has no
+     * figure. Beside each the same month a year before.
+     *
+     * total: the period so far; prevTotal: the period before to the same
+     * day, null without a bank row in it. open: entries still without their
+     * invoice, so their VAT and the result are not final.
+     *
+     *   -> { months: [{ month, result, income, costs, open, partial, prev }],
+     *        total, prevTotal, open } - or { unavailable: true }
+     */
+    function netResult(data, p) {
+        const CF = root.Cashflow;
+        if (!data.bank || !CF || !CF.monthResults) return { unavailable: true, months: [], total: null, prevTotal: null, open: 0 };
+        const bank = data.bank;
+        const thisMonth = data.today.slice(0, 7);
+        const figure = f => (f && f.rows ? f : null);
+        const cur = CF.monthResults(bank.filter(t => t.date >= p.start && t.date <= p.end), p.months);
+        const prevMonths = p.prev ? p.months.map(m => addMonths(m, -12)) : [];
+        const prevFull = p.prev ? CF.monthResults(bank, prevMonths) : [];
+        const months = p.months.map((m, i) => {
+            const f = m <= thisMonth ? figure(cur[i]) : null;
+            const before = p.prev ? figure(prevFull[i]) : null;
+            return {
+                month: m,
+                result: f ? f.result : null,
+                income: f ? f.income : 0,
+                costs: f ? f.costs : 0,
+                open: f ? f.open : 0,
+                partial: m === thisMonth,
+                prev: before ? { month: prevMonths[i], result: before.result, income: before.income, costs: before.costs } : null
+            };
+        });
+        const shown = months.filter(m => m.result !== null);
+        let prevTotal = null;
+        if (p.prev) {
+            const same = CF.monthResults(bank.filter(t => t.date >= p.prev.start && t.date <= p.prev.end), prevMonths).filter(f => f.rows);
+            if (same.length) prevTotal = Math.round(sum(same, f => f.result) * 100) / 100;
+        }
+        return {
+            months,
+            total: shown.length ? Math.round(sum(shown, m => m.result) * 100) / 100 : null,
+            prevTotal,
+            open: sum(shown, m => m.open)
+        };
+    }
+
+    /**
+     * One month's bank rows as netResult counts them, for its details:
+     * { income: [{ name, net, date }], costs: [...] }, largest first.
+     */
+    function bankMonth(data, month) {
+        const out = { income: [], costs: [] };
+        (data.bank || []).forEach(t => {
+            if (String(t.date).slice(0, 7) !== month || t.vatQuarter) return;
+            const net = Math.round((Number(t.amount) + (num(t.vat) || 0)) * 100) / 100;
+            const item = { name: t.party || (t.amount > 0 ? 'Payment in' : 'Payment out'), net: Math.abs(net), date: t.date };
+            (t.amount > 0 ? out.income : out.costs).push(item);
+        });
+        out.income.sort((a, b) => b.net - a.net);
+        out.costs.sort((a, b) => b.net - a.net);
+        return out;
     }
 
     /** Revenue per quarter: the period's quarters and the ones before it. */
@@ -1144,6 +1214,7 @@
         parts.period = p;
         parts.kpis = kpis(data, p);
         parts.cumulative = cumulative(data, p);
+        parts.netResult = netResult(data, p);
         parts.quarters = quarters(data, p);
         parts.orderSizes = orderSizes(data, p);
         parts.mix = { cur: productMix(data, p), prev: p.prev ? productMix(data, p.prev) : null };
@@ -1173,7 +1244,7 @@
         NO_PRODUCT, NO_SECTOR, LOST_REASONS,
         prepare, compute, period, years,
         daysBetween, median, budgetMid, asOf, addMonths, lastDay, quarterOf,
-        kpis, cumulative, quarters, orderSizes, productMix, inflow,
+        kpis, cumulative, netResult, bankMonth, quarters, orderSizes, productMix, inflow,
         funnel, cohorts, timeToWin, calibration, chanceCurves, losses, pipeline, byProduct,
         customerFigures, newReturning, yearColumns, yearTable, customerYears, doors, payments, sectors, sectorShares, highlights,
         drill
